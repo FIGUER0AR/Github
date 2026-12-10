@@ -3,3 +3,6 @@
 # Example .gitignore files: https://github.com/github/gitignore
 /.vscode/
 /tmp/
+# salida de las revisiones visuales (capturas e informes); la dirección de diseño sí se versiona
+/.taste-skill/inspect/
+/node_modules/

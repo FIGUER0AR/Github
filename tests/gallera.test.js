@@ -65,9 +65,17 @@ function nuevaGallera() {
     return new Gallera();
 }
 
+// Cada ave lleva una jaula distinta y, por cuerda, un frente nuevo cada 4 aves: así los datos
+// cumplen las reglas de inscripción (jaula única y máximo 4 aves por frente).
 let siguienteJaula = 1;
+const avesPorCuerda = new Map();
 function datos(cuerda, libras, onzas, tipo = 'Gallo') {
-    return { cuerda, frente: 1, ciudad: 'Ciudad', color: 'Rojo', libras, onzas, jaula: siguienteJaula++, tipo };
+    const n = avesPorCuerda.get(cuerda) ?? 0;
+    avesPorCuerda.set(cuerda, n + 1);
+    return {
+        cuerda, frente: Math.floor(n / 4) + 1, ciudad: 'Ciudad', color: 'Rojo',
+        libras, onzas, jaula: siguienteJaula++, tipo,
+    };
 }
 
 function casar(...aves) {

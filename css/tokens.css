@@ -1,0 +1,82 @@
+/* Fuente: Inter (SIL OFL 1.1), servida desde /fonts; aviso de licencia en fonts/OFL-Inter.txt */
+@font-face {
+    font-family: "Inter";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("../fonts/Inter-latin.woff2") format("woff2");
+}
+
+/*
+ * Tokens del panel. Fondo oscuro cálido, la elevación se marca con la luminosidad (no con sombras)
+ * y un único acento lima para lo positivo, el foco y lo que se puede pulsar.
+ * Cada cuerda tiene su color de identidad (--cuerda-1 … --cuerda-8) que la sigue siempre.
+ */
+:root {
+    color-scheme: dark;
+
+    /* superficies */
+    --ground: #0d0c0b;        /* fondo de la aplicación */
+    --surface: #171513;       /* paneles */
+    --raised: #24211e;        /* pozos internos, filas al pasar el cursor */
+    --overlay: #2d2925;       /* menús y diálogos (flotan) */
+    --rule: #262321;          /* líneas estructurales de 1px */
+    --control: #716a62;       /* borde de campos y botones: 3:1 sobre los paneles */
+    --track: #3a352f;         /* pistas de medidores y líneas de conexión */
+
+    /* texto */
+    --text: #f3f2ef;
+    --muted: #bdb6ad;
+    --faint: #9b948b;
+
+    /* acento y estados (siempre con ícono y palabra, nunca solo color) */
+    --accent: #c6f24e;
+    --accent-ink: #0d0c0b;
+    --warn: #e5a93b;
+    --neg: #ef6a72;
+    --pill-pos-bg: #222a10;   --pill-pos-ink: #c6f24e;
+    --pill-neg-bg: #2c1a20;   --pill-neg-ink: #ef6a72;
+    --pill-warn-bg: #2b2414;  --pill-warn-ink: #e5a93b;
+    --pill-neutral-bg: #2d2925; --pill-neutral-ink: #f3f2ef;
+
+    /* colores de identidad de cuerda (orden fijo; el 0 es el neutro de "otras") */
+    --cuerda-0: #8d877e;
+    --cuerda-1: #338ced;
+    --cuerda-2: #e76624;
+    --cuerda-3: #00a888;
+    --cuerda-4: #d28e05;
+    --cuerda-5: #e24d8b;
+    --cuerda-6: #0aac23;
+    --cuerda-7: #9887ef;
+    --cuerda-8: #eb6263;
+
+    /* tipografía */
+    --font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --fs-title: 20px;
+    --fs-section: 16px;
+    --fs-kpi: 24px;
+    --fs-kpi-lead: 32px;
+    --fs-body: 14px;
+    --fs-small: 13px;
+
+    /* medidas */
+    --sidebar: 224px;
+    --topbar: 64px;
+    --gutter: 28px;
+    --gap: 14px;
+    --pad: 22px;
+    --radius-card: 20px;
+    --radius-control: 999px;
+    --control-h: 36px;
+    --rail: 372px;
+
+    /* movimiento */
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+    --t-press: 120ms;
+    --t-hover: 160ms;
+    --t-ui: 240ms;
+
+    /* gráficas */
+    --grid: #2b2825;
+    --axis-ink: var(--faint);
+}
