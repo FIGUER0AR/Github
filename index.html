@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gallera – Casado de peleas</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <h1>Gallera – Casado de peleas</h1>
+
+    <section id="formulario">
+        <h2>Inscripción</h2>
+
+        <input id="cuerda" type="text" placeholder="Cuerda" aria-label="Cuerda">
+        <input id="frente" type="number" min="1" step="1" placeholder="Frente" aria-label="Frente">
+        <input id="ciudad" type="text" placeholder="Ciudad" aria-label="Ciudad">
+        <input id="color" type="text" placeholder="Color" aria-label="Color">
+        <input id="libras" type="number" min="0" step="1" placeholder="Libras" aria-label="Libras">
+        <input id="onzas" type="number" min="0" max="15" step="1" placeholder="Onzas (0-15)" aria-label="Onzas">
+        <input id="jaula" type="number" min="1" step="1" placeholder="Jaula" aria-label="Jaula">
+        <select id="tipo" aria-label="Tipo">
+            <option value="Gallo">Gallo</option>
+            <option value="Pollo">Pollo</option>
+        </select>
+        <br>
+        <button id="btnRegistrar" type="button">Registrar</button>
+        <button id="btnCasar" type="button">Cerrar inscripción y casar</button>
+        <button id="btnImprimirReporte" type="button">Imprimir reporte</button>
+    </section>
+
+    <p id="mensajeAdvertencia"></p>
+
+    <h2>Aves registradas</h2>
+    <div id="listado"></div>
+
+    <section class="casado-section">
+        <h2>Peleas casadas</h2>
+        <p id="totalPeleas"></p>
+        <div id="casado"></div>
+    </section>
+
+    <section class="sin-rival-section">
+        <h2>Sin rival</h2>
+        <div id="sinRival"></div>
+    </section>
+
+    <!-- Solo se ve al imprimir (ver @media print en css/style.css) -->
+    <div id="reporteImprimible" style="display: none;">
+        <!-- Para agregar un logo: <img id="logoReporte" src="img/logo.png" alt="Logo"> -->
+        <h1>Reporte de peleas casadas</h1>
+        <h2 id="fechaReporte"></h2>
+        <hr>
+        <div id="tablaReporte"></div>
+    </div>
+
+    <!-- Módulos ES: servir con un servidor local (no funcionan abriendo el archivo con file://) -->
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>

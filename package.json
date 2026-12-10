@@ -1,0 +1,10 @@
+{
+  "name": "gallera",
+  "version": "1.0.0",
+  "description": "Registro de aves y casado automático de peleas por peso",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

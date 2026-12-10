@@ -1,4 +1,5 @@
 import { Gallera } from './services/Gallera.js';
+import { escaparHTML } from './utils/Formatter.js';
 
 const sistema = new Gallera();
 
@@ -12,14 +13,20 @@ btnRegistrar.addEventListener('click', registrarGallo);
 btnCasar.addEventListener('click', cerrarInscripcion);
 btnImprimir.addEventListener('click', imprimirReporte);
 
+// Campo vacío -> NaN. Los decimales no se truncan: el modelo los rechaza.
+function leerNumero(id) {
+    const texto = document.getElementById(id).value.trim();
+    return texto === '' ? NaN : Number(texto);
+}
+
 function registrarGallo() {
     const cuerda = document.getElementById('cuerda').value.trim();
-    const frente = parseInt(document.getElementById('frente').value);
+    const frente = leerNumero('frente');
     const ciudad = document.getElementById('ciudad').value.trim();
     const color = document.getElementById('color').value.trim();
-    const libras = parseInt(document.getElementById('libras').value);
-    const onzas = parseInt(document.getElementById('onzas').value);
-    const jaula = parseInt(document.getElementById('jaula').value);
+    const libras = leerNumero('libras');
+    const onzas = leerNumero('onzas');
+    const jaula = leerNumero('jaula');
     const tipo = document.getElementById('tipo').value;
 
     if (!cuerda || isNaN(frente) || !ciudad || !color || isNaN(libras) || isNaN(onzas) || isNaN(jaula)) {
@@ -42,14 +49,20 @@ function registrarGallo() {
         return;
     }
 
-    sistema.registrarGallo({ cuerda, frente, ciudad, color, libras, onzas, jaula, tipo });
+    try {
+        sistema.registrarGallo({ cuerda, frente, ciudad, color, libras, onzas, jaula, tipo });
+    } catch (error) {
+        alert(`⚠️ ${error.message}`);
+        return;
+    }
 
     mostrarListado();
     limpiarFormulario();
     mensajeAdvertencia.textContent = "";
 }
 
-function cerrarInscripcion() {
+// Casa, muestra el resultado en pantalla y lo devuelve.
+function casarYMostrar() {
     const resultado = sistema.casadoAutomatico();
     const { emparejamientos, sinRival } = resultado;
 
@@ -63,6 +76,12 @@ function cerrarInscripcion() {
 
     mostrarCasado(emparejamientos);
     mostrarSinRival(sinRival);
+
+    return resultado;
+}
+
+function cerrarInscripcion() {
+    casarYMostrar();
 }
 
 function mostrarListado() {
@@ -72,13 +91,13 @@ function mostrarListado() {
 
     listado.forEach(g => {
         html += `<tr>
-            <td>${g.cuerda}</td>
+            <td>${escaparHTML(g.cuerda)}</td>
             <td>${g.frente}</td>
-            <td>${g.ciudad}</td>
-            <td>${g.color}</td>
+            <td>${escaparHTML(g.ciudad)}</td>
+            <td>${escaparHTML(g.color)}</td>
             <td>${g.getPesoFormateado()}</td>
             <td>${g.jaula}</td>
-            <td>${g.tipo}</td>
+            <td>${escaparHTML(g.tipo)}</td>
         </tr>`;
     });
 
@@ -93,10 +112,10 @@ function mostrarCasado(emparejamientos) {
         const diferencia = Math.abs(g1.pesoTotalOnzas - g2.pesoTotalOnzas);
         html += `<tr>
             <td>${g1.orden}</td>
-            <td>${g1.cuerda}</td>
+            <td>${escaparHTML(g1.cuerda)}</td>
             <td>${g1.getPesoFormateado()}</td>
             <td>VS</td>
-            <td>${g2.cuerda}</td>
+            <td>${escaparHTML(g2.cuerda)}</td>
             <td>${g2.getPesoFormateado()}</td>
             <td>${diferencia} oz</td>
         </tr>`;
@@ -116,7 +135,7 @@ function mostrarSinRival(sinRival) {
 
     sinRival.forEach(g => {
         html += `<tr>
-            <td>${g.cuerda}</td>
+            <td>${escaparHTML(g.cuerda)}</td>
             <td>${g.frente}</td>
             <td>${g.getPesoFormateado()}</td>
         </tr>`;
@@ -128,8 +147,8 @@ function mostrarSinRival(sinRival) {
 }
 
 function imprimirReporte() {
-    const resultado = sistema.casadoAutomatico();
-    const { emparejamientos } = resultado;
+    // Se casa de nuevo y se actualiza la pantalla: el reporte siempre coincide con lo que se ve.
+    const { emparejamientos } = casarYMostrar();
 
     const fechaActual = new Date().toLocaleDateString();
     document.getElementById('fechaReporte').textContent = `Fecha: ${fechaActual}`;
@@ -140,11 +159,11 @@ function imprimirReporte() {
         const diferencia = Math.abs(g1.pesoTotalOnzas - g2.pesoTotalOnzas);
         html += `<tr>
             <td>${g1.orden}</td>
-            <td>${g1.cuerda}</td>
+            <td>${escaparHTML(g1.cuerda)}</td>
             <td>${g1.frente}</td>
             <td>${g1.getPesoFormateado()}</td>
             <td>VS</td>
-            <td>${g2.cuerda}</td>
+            <td>${escaparHTML(g2.cuerda)}</td>
             <td>${g2.frente}</td>
             <td>${g2.getPesoFormateado()}</td>
             <td>${diferencia} oz</td>
