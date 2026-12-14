@@ -1,0 +1,58 @@
+/* ============================================================
+   Reporte: la hoja que se ve en pantalla es la misma que se imprime.
+   Es papel claro dentro del panel oscuro, con colores propios (no usa los tokens oscuros).
+   ============================================================ */
+
+.hoja-contenedor { overflow-x: auto; border-radius: var(--radius-card); }
+.hoja-ayuda { display: none; margin-bottom: 8px; font-size: var(--fs-small); color: var(--faint); }
+@media (max-width: 899px) { .hoja-ayuda { display: block; } }
+.hoja {
+    --papel: #ffffff; --tinta: #14110f; --tinta-suave: #4a443e; --linea: #d9d3cb; --fondo-cab: #f1ede7;
+    min-width: 0; padding: 40px 36px 32px; border-radius: var(--radius-card);
+    background: var(--papel); color: var(--tinta); font-size: 13px; line-height: 1.4;
+}
+/* en pantallas anchas la hoja se ajusta al panel; en teléfonos conserva el ancho de una carta y se desliza de lado */
+@media (max-width: 899px) { .hoja { min-width: 820px; padding: 44px 48px 36px; } }
+.hoja-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding-bottom: 16px; border-bottom: 2px solid var(--tinta); }
+.hoja-club { font-size: 12px; color: var(--tinta-suave); }
+.hoja-titulo { margin-top: 2px; font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+.hoja-etapa { padding: 4px 12px; border: 1.5px solid var(--tinta); border-radius: 999px; font-size: 12px; font-weight: 600; }
+.hoja-etapa.oficial { background: var(--tinta); color: var(--papel); }
+.hoja-practica { margin-top: 14px; padding: 8px 12px; border: 1.5px dashed var(--tinta); border-radius: 8px; font-weight: 500; }
+.hoja-datos { display: grid; grid-template-columns: 110px minmax(0, 1fr) 110px minmax(0, 1fr); gap: 6px 16px; margin: 18px 0 8px; }
+.hoja-datos dt { color: var(--tinta-suave); }
+.hoja-datos dd { margin: 0; font-weight: 500; }
+.hoja-subtitulo { margin: 22px 0 8px; font-size: 14px; font-weight: 700; }
+.hoja-vacio, .hoja-nota { color: var(--tinta-suave); }
+.hoja-nota { margin-top: 12px; }
+.hoja-tabla { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.hoja-tabla th, .hoja-tabla td { padding: 6px 7px; text-align: left; border-bottom: 1px solid var(--linea); vertical-align: baseline; }
+.hoja-tabla .n, .hoja-tabla .orden, .hoja-tabla td:last-child { white-space: nowrap; }
+.hoja-tabla thead th { background: var(--fondo-cab); font-weight: 600; border-bottom: 1.5px solid var(--tinta); }
+.hoja-tabla .n { text-align: right; }
+.hoja-tabla .orden { font-weight: 700; }
+.hoja-tabla tr { break-inside: avoid; }
+.hoja-pie { margin-top: 36px; }
+.hoja-firmas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+.hoja-firma { padding-top: 36px; border-top: 1px solid var(--tinta); color: var(--tinta-suave); }
+.hoja-generado { margin-top: 18px; color: var(--tinta-suave); font-size: 12px; }
+
+/* ---------- impresión ---------- */
+@page { margin: 14mm; }
+@media print {
+    :root {
+        --ground: #fff; --surface: #fff; --raised: #f2efea; --overlay: #fff; --rule: #d9d3cb; --control: #888;
+        --text: #14110f; --muted: #4a443e; --faint: #6b645d;
+    }
+    html, body { background: #fff; color: #14110f; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .lateral, .topbar, .velo, .avisos, .saltar, .vista-cabecera, .rail, .no-imprimir, .dialogo, .menu { display: none !important; }
+    .app, .principal { display: block; min-height: 0; }
+    .contenido { max-width: none; padding: 0; }
+    .vista { animation: none; }
+    .rejilla-rail { display: block; }
+    .hoja-contenedor { overflow: visible; border-radius: 0; }
+    .hoja { min-width: 0; padding: 0; border-radius: 0; font-size: 11px; }
+    .hoja-tabla thead { display: table-header-group; }
+    .hoja-pie { break-inside: avoid; }
+}
