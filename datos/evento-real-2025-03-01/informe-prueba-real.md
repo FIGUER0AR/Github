@@ -33,7 +33,7 @@ Este documento usa los nombres y las placas reales. Las pruebas automáticas usa
 ## Preguntas para el club
 
 1. **Pollo con gallo.** La pelea 32 cruzó un pollo con un gallo. ¿Es una práctica aceptada por acuerdo? El panel la deja **apagada por defecto** (Ajustes → Reglas del casado).
-2. **Comodines y su cuerda "madre".** En la cartelera real ninguna cuerda peleó contra otra de nombre relacionado. El panel, en cambio, casó NIÑO PALO BLANCO contra PALO BLANCO y COMODIN 3F contra 3/F. Algunos ejemplos de nombres relacionados: COMODIN DUBAI y DUBAI VICTORIA, COMODIN D&J y D&J OFICIAL, COMODIN PALERMO y PALERMO. ¿Son la misma cuerda a efectos del casado? Si es así, el panel necesita una regla de "cuerdas aliadas que no se cruzan". Es el siguiente cambio que propongo.
+2. **Comodines y su cuerda "madre".** En la cartelera real ninguna cuerda peleó contra otra de nombre relacionado. El panel, en cambio, casó NIÑO PALO BLANCO contra PALO BLANCO y COMODIN 3F contra 3/F. Algunos ejemplos de nombres relacionados: COMODIN DUBAI y DUBAI VICTORIA, COMODIN D&J y D&J OFICIAL, COMODIN PALERMO y PALERMO. ¿Son la misma cuerda a efectos del casado? **El panel ya tiene la regla** (Ajustes → Cuerdas aliadas) y sugiere por el nombre 7 grupos: 3/F, COMODIN 3F y EL PEÑON 3/F; AGROCAMPO y PLAYA AGROCAMPO; COMODIN D&J y D&J OFICIAL; COMODIN DUBAI y DUBAI VICTORIA; COMODIN PALERMO y PALERMO; LA PERLA y RANCHO LA PERLA; NIÑO PALO BLANCO y PALO BLANCO. Con los 7 aplicados, el casado sigue en 57 peleas automáticas y 59 con los dos acuerdos, y ninguna pelea enfrenta cuerdas aliadas, igual que la cartelera real. Falta que el club confirme cuáles grupos son reales.
 3. **Décimas de onza.** La hoja escribe el peso como 3-10.0 y todas las aves llevan .0. ¿Alguna vez se pesa en décimas? Por ahora el panel rechaza las décimas con un mensaje claro.
 4. **Marca.** Solo los pollos tienen marca: 04 (7 pollos), 05 (14), 06 (16) y 07 (14). ¿Qué indica? Podría ser el mes de marcado o de nacimiento, pero es una suposición sin confirmar. Si sirve para casar, por ejemplo para no cruzar pollos de edades muy distintas, se puede convertir en regla.
 5. **Placa y anillo.** En las 118 aves el anillo coincide con la jaula. ¿Es siempre así o fue casualidad de este evento?
@@ -51,6 +51,7 @@ Este documento usa los nombres y las placas reales. Las pruebas automáticas usa
 - **Cruce por acuerdo con reacomodo.** Antes solo se podían cruzar dos aves que estuvieran ambas sin rival. Con eso la pelea 45 era imposible, porque JHON 23 ya tenía pelea. Ahora el panel prueba a reacomodar la cartelera y solo acepta el cruce si suma peleas.
 - **Opción pollo–gallo por acuerdo**, desactivada por defecto y con registro en Movimientos.
 - **Casado que prefiere igual peso**, como indica el Acuerdo 009: primero las parejas exactas y después las de 1 oz.
+- **Cuerdas aliadas**: grupos de cuerdas que no se cruzan entre sí, con sugerencias por el nombre. Viene sin grupos y la hoja impresa lista los que se apliquen.
 - **Un fallo corregido:** con más de tres avisos seguidos, la página se quedaba congelada. Aparecía al inscribir aves rápido.
 
 ## Archivos de esta carpeta

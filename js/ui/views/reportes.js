@@ -113,7 +113,7 @@ export function construirHoja(g) {
     const e = g.evento;
     const aptas = g.aptas();
     const resumen = resumenGeneral(g.registros, casado, g.jaulasTotales());
-    const { detalle } = analizarSinRival(casado, aptas);
+    const { detalle } = analizarSinRival(casado, aptas, g.opcionesCasado(), { reacomodo: false });
     const d = distribucionDiferencias(casado.peleas);
     const ahora = Date.now();
     const oficial = !g.inscripcionAbierta;
@@ -145,7 +145,10 @@ export function construirHoja(g) {
             dato('Peso', `Tolerancia de ${TOLERANCIA_ONZAS} oz; hasta ${ACUERDO_MAX_ONZAS} oz por acuerdo${e.acuerdoEntreTipos ? ' (también pollo con gallo)' : ''}`),
             dato('Turnos', e.modoOrden === 'boleo' ? 'Sorteados (boleo)' : 'Por peso, de menor a mayor'),
             dato('Aves aptas', String(resumen.aptas)),
-            dato('Peleas', `${casado.peleas.length} (${d.iguales} igual peso, ${d.unaOnza} dif. 1 oz, ${d.acuerdo} por acuerdo)`)),
+            dato('Peleas', `${casado.peleas.length} (${d.iguales} igual peso, ${d.unaOnza} dif. 1 oz, ${d.acuerdo} por acuerdo)`),
+            // las cuerdas aliadas no se cruzan entre sí: el juez lo ve en la hoja
+            e.cuerdasAliadas.length > 0 && h('dt', {}, 'Cuerdas aliadas'),
+            e.cuerdasAliadas.length > 0 && h('dd', { class: 'ancho' }, g.gruposAliados().map((n) => n.join(' + ')).join(' · '))),
         h('h3', { class: 'hoja-subtitulo' }, 'Peleas casadas'),
         casado.peleas.length === 0
             ? h('p', { class: 'hoja-vacio' }, 'No hay peleas casadas.')

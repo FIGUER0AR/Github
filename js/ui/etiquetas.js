@@ -39,7 +39,7 @@ export const REGLAS = [
     },
     {
         titulo: 'Cuerdas distintas',
-        texto: 'Una cuerda no cruza sus propias aves entre sí.',
+        texto: 'Una cuerda no cruza sus propias aves entre sí, ni con sus cuerdas aliadas si el evento las define (abajo).',
         origen: 'club',
     },
     {

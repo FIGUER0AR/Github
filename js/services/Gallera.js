@@ -5,8 +5,9 @@ import { avesDesdeCSV } from './ImportarCSV.js';
 import { Movimientos } from './Movimientos.js';
 import {
     ACUERDO_MAX_ONZAS, JAULAS_POR_DEFECTO, MAX_AVES_POR_FRENTE, MENSAJE_INSCRIPCION_CERRADA,
-    mensajeFrenteLleno, mensajeJaulaOcupada, sePuedenCasarPorAcuerdo,
+    mapaAliadas, mensajeFrenteLleno, mensajeJaulaOcupada, sePuedenCasarPorAcuerdo, sonAliadas,
 } from './Reglas.js';
+import { sanearGrupos, sugerirGruposAliados } from './Aliadas.js';
 import { crearAvesDeEjemplo } from './Demo.js';
 import { semillaNueva } from '../utils/Aleatorio.js';
 import { formatearDiferencia, formatearPeso, normalizarClave, pluralizar } from '../utils/Formatter.js';
@@ -27,6 +28,11 @@ function fechaISOValida(iso) {
     return f.getFullYear() === a && f.getMonth() === m - 1 && f.getDate() === d;
 }
 
+/** ["A", "B", "C"] → "A, B y C". */
+function unirConY(lista) {
+    return lista.length <= 1 ? lista.join('') : `${lista.slice(0, -1).join(', ')} y ${lista[lista.length - 1]}`;
+}
+
 export function eventoPorDefecto() {
     return {
         nombre: 'Evento de práctica',
@@ -39,6 +45,7 @@ export function eventoPorDefecto() {
         modoOrden: 'peso',           // 'peso' | 'boleo'
         semillaBoleo: null,
         acuerdoEntreTipos: false,    // permitir cruzar pollo con gallo por acuerdo (regla del club por confirmar)
+        cuerdasAliadas: [],          // grupos de claves de cuerda que no se cruzan entre sí (vacío = la regla no aplica)
     };
 }
 
@@ -60,6 +67,7 @@ function sanearEvento(e) {
         modoOrden: dato.modoOrden === 'boleo' ? 'boleo' : 'peso',
         semillaBoleo: Number.isInteger(dato.semillaBoleo) ? dato.semillaBoleo : null,
         acuerdoEntreTipos: dato.acuerdoEntreTipos === true,
+        cuerdasAliadas: sanearGrupos(dato.cuerdasAliadas),
     };
 }
 
@@ -174,7 +182,32 @@ export class Gallera {
             modoOrden: this.evento.modoOrden,
             semilla: this.evento.semillaBoleo ?? 1,
             entreTipos: this.evento.acuerdoEntreTipos,
+            aliadas: mapaAliadas(this.evento.cuerdasAliadas),
         };
+    }
+
+    /** Los grupos de cuerdas aliadas con los nombres de las cuerdas (la clave, si la cuerda ya no existe). */
+    gruposAliados() {
+        const nombres = new Map(this.cuerdas.map(c => [c.clave, c.nombre]));
+        for (const g of this.registros) if (!nombres.has(g.claveCuerda)) nombres.set(g.claveCuerda, g.cuerda);
+        return this.evento.cuerdasAliadas.map(grupo => grupo.map(clave => nombres.get(clave) ?? clave));
+    }
+
+    /**
+     * Grupos de cuerdas aliadas que se pueden proponer por el nombre (comodines y cuerdas cuyo nombre contiene
+     * el de otra), sin los que ya están definidos.
+     */
+    sugerirCuerdasAliadas() {
+        const nombres = [...new Set(this.registros.map(g => g.cuerda))];
+        const actuales = new Set(this.evento.cuerdasAliadas.map(g => g.join('|')));
+        return sugerirGruposAliados(nombres)
+            .filter(grupo => !actuales.has(sanearGrupos([grupo])[0]?.join('|')))
+            .filter(grupo => {
+                // si todas sus cuerdas ya están en un mismo grupo, no hay nada que sugerir
+                const mapa = mapaAliadas(this.evento.cuerdasAliadas);
+                const ids = grupo.map(n => mapa.get(normalizarClave(n)));
+                return !(ids[0] !== undefined && ids.every(x => x === ids[0]));
+            });
     }
 
     /** Las opciones con que se calcula el casado (para buscar cruces por acuerdo desde la interfaz). */
@@ -410,7 +443,11 @@ export class Gallera {
             throw new ErrorDeRegla('Solo se pueden cruzar aves aptas.', null, 'acuerdo');
         }
         const entreTipos = this.evento.acuerdoEntreTipos;
-        if (!sePuedenCasarPorAcuerdo(a, b, { entreTipos })) {
+        const aliadas = mapaAliadas(this.evento.cuerdasAliadas);
+        if (sonAliadas(a, b, aliadas)) {
+            throw new ErrorDeRegla(`${a.cuerda} y ${b.cuerda} son cuerdas aliadas: no se cruzan entre sí.`, null, 'acuerdo');
+        }
+        if (!sePuedenCasarPorAcuerdo(a, b, { entreTipos, aliadas })) {
             throw new ErrorDeRegla(
                 `Para cruzar por acuerdo deben ser ${entreTipos ? '' : 'del mismo tipo, '}de cuerdas distintas y con hasta ${ACUERDO_MAX_ONZAS} oz de diferencia.`,
                 null, 'acuerdo');
@@ -484,7 +521,7 @@ export class Gallera {
         for (const x of afectados) {
             const a = this.registros.find(g => g.id === x.a);
             const b = this.registros.find(g => g.id === x.b);
-            if (!a || !b || !a.apta || !b.apta || !sePuedenCasarPorAcuerdo(a, b, { entreTipos: this.evento.acuerdoEntreTipos })) {
+            if (!a || !b || !a.apta || !b.apta || !sePuedenCasarPorAcuerdo(a, b, this._opcionesCasado())) {
                 this._anularAcuerdosDe(gallo, 'Ave editada');
                 return;
             }
@@ -608,7 +645,21 @@ export class Gallera {
             }
         }
 
+        let cambiaCasado = false;
+        if ('cuerdasAliadas' in parcial) {
+            const v = sanearGrupos(parcial.cuerdasAliadas);
+            if (JSON.stringify(v) !== JSON.stringify(actual.cuerdasAliadas)) {
+                siguiente.cuerdasAliadas = v;
+                cambiaCasado = true;
+                const nombres = new Map(this.cuerdas.map(c => [c.clave, c.nombre]));
+                const grupo = (g) => unirConY(g.map(c => nombres.get(c) ?? c));
+                cambios.push(v.length ? `cuerdas aliadas (${v.map(grupo).join('; ')})` : 'ya no hay cuerdas aliadas');
+            }
+        }
+        if (siguiente.acuerdoEntreTipos !== actual.acuerdoEntreTipos) cambiaCasado = true;
+
         if (cambios.length === 0) return this.evento;
+        const antes = cambiaCasado ? this._pares() : null;
         this.evento = siguiente;
         if (!siguiente.acuerdoEntreTipos) {
             // Los cruces pollo–gallo que ya estaban dejan de aplicar.
@@ -618,10 +669,24 @@ export class Gallera {
                 if (a && b && a.tipo !== b.tipo) this._anularAcuerdosDe(a, 'Cruce pollo–gallo desactivado');
             }
         }
+        if (siguiente.cuerdasAliadas.length) {
+            // Los cruces entre cuerdas que ahora son aliadas dejan de aplicar.
+            const aliadas = mapaAliadas(siguiente.cuerdasAliadas);
+            for (const x of [...this.acuerdos]) {
+                const a = this.registros.find(g => g.id === x.a);
+                const b = this.registros.find(g => g.id === x.b);
+                if (a && b && sonAliadas(a, b, aliadas)) this._anularAcuerdosDe(a, 'Cuerdas aliadas');
+            }
+        }
+        const despues = cambiaCasado ? this._pares() : null;
         this.movimientos.registrar({
             tipo: 'evento',
             titulo: 'Evento actualizado',
             detalle: `Cambió: ${cambios.join(', ')}.`,
+            ...(cambiaCasado ? {
+                peleas: [antes.pares.length, despues.pares.length],
+                sinRival: [antes.sinRival.length, despues.sinRival.length],
+            } : {}),
         }, this.reloj());
         this._cambio('evento');
         return this.evento;

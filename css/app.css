@@ -401,6 +401,23 @@ select option { background: var(--overlay); color: var(--text); }
 .interruptor:checked { background: var(--accent); }
 .interruptor:checked::after { transform: translateX(18px); background: var(--accent-ink); }
 @media (prefers-reduced-motion: reduce) { .interruptor, .interruptor::after { transition: none; } }
+/* cuerdas aliadas: grupos con su acción, sugerencias y el diálogo de casillas */
+.regla-aliadas { gap: 8px; padding-top: 14px; }
+.aliadas { display: grid; gap: 6px; padding: 0; list-style: none; }
+.aliadas[hidden] { display: none; }
+.aliada { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--raised); }
+.aliada.sugerida { background: transparent; outline: 1.5px dashed var(--control); outline-offset: -1.5px; }
+.aliada-nombres { min-width: 0; font-size: var(--fs-small); line-height: 1.4; }
+.aliadas-titulo { margin-top: 4px; font-size: var(--fs-small); font-weight: 500; color: var(--muted); }
+.aliadas-sugerencias { display: grid; gap: 8px; justify-items: start; }
+.aliadas-sugerencias:empty { display: none; }
+.aliadas-sugerencias .aliadas { justify-self: stretch; }
+.aliadas-acciones { display: flex; gap: 8px; margin-top: 2px; }
+.casillas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; max-height: min(50vh, 420px); overflow-y: auto; border: 0; padding: 0; margin: 0; min-width: 0; }
+.casilla { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: var(--fs-small); cursor: pointer; }
+.casilla-nota { color: var(--faint); font-size: 12px; white-space: nowrap; }
+.casilla input { width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--accent); flex: none; }
+@media (max-width: 560px) { .casillas { grid-template-columns: minmax(0, 1fr); } }
 .origen.acuerdo { color: var(--accent); background: var(--pill-pos-bg); }
 
 /* ---------- inscripciones ---------- */

@@ -113,7 +113,7 @@ export function crearInscripciones({ g, router, avisos, ui, params }) {
             orden.set(p.a, p.orden); orden.set(p.b, p.orden);
             rival.set(p.a, p.b); rival.set(p.b, p.a);
         }
-        const motivo = new Map(analizarSinRival(g.casado, g.aptas()).detalle.map((d) => [d.ave, d.codigo]));
+        const motivo = new Map(analizarSinRival(g.casado, g.aptas(), g.opcionesCasado(), { reacomodo: false }).detalle.map((d) => [d.ave, d.codigo]));
         return { orden, rival, motivo };
     }
 

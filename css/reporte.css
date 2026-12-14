@@ -22,6 +22,7 @@
 .hoja-datos { display: grid; grid-template-columns: 110px minmax(0, 1fr) 110px minmax(0, 1fr); gap: 6px 16px; margin: 18px 0 8px; }
 .hoja-datos dt { color: var(--tinta-suave); }
 .hoja-datos dd { margin: 0; font-weight: 500; }
+.hoja-datos dd.ancho { grid-column: span 3; font-weight: 400; }
 .hoja-subtitulo { margin: 22px 0 8px; font-size: 14px; font-weight: 700; }
 .hoja-vacio, .hoja-nota { color: var(--tinta-suave); }
 .hoja-nota { margin-top: 12px; }

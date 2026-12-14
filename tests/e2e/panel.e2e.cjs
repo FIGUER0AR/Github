@@ -521,6 +521,40 @@ const carteleraEnHoja = (p) => p.evaluate(() => [...document.querySelectorAll('.
         await contiene(p.locator('.vista-movimientos'), '118 aves de 35 cuerdas desde cartelera-real-anonima.csv');
     });
 
+    await prueba('cuerdas aliadas: sugerencias por nombre, grupo a mano y efecto en la cartelera', async (p) => {
+        await ir(p, 'inscripciones');
+        await inscribir(p, { cuerda: 'PALO BLANCO', frente: 1, ciudad: 'Cúcuta', color: 'Giro', libras: 3, onzas: 4, jaula: 1, tipo: 'Gallo' });
+        await inscribir(p, { cuerda: 'NIÑO PALO BLANCO', frente: 1, ciudad: 'Medellín', color: 'Negro', libras: 3, onzas: 4, jaula: 2 });
+        await inscribir(p, { cuerda: 'Los Cedros', frente: 1, ciudad: 'Ocaña', color: 'Pinto', libras: 3, onzas: 9, jaula: 3 });
+        await ir(p, 'ajustes');
+        const regla = p.locator('.regla-aliadas');
+        await contiene(regla.locator('.aliadas-sugerencias'), 'NIÑO PALO BLANCO y PALO BLANCO');
+        await regla.getByRole('button', { name: 'Agregar el grupo NIÑO PALO BLANCO y PALO BLANCO' }).click();
+        await contiene(aviso(p), 'Cuerdas aliadas: NIÑO PALO BLANCO y PALO BLANCO. La cartelera pasa de 1 a 0 peleas.');
+        await cuenta(regla.locator('.aliada:not(.sugerida)'), 1);
+        await cuenta(regla.locator('.aliada.sugerida'), 0);
+        await ir(p, 'emparejamientos');
+        await cuenta(p.locator('.pelea'), 0);
+        await contiene(p.locator('.sr').first(), 'cuerdas aliadas');
+        await ir(p, 'reportes');
+        await contiene(p.locator('.hoja-datos'), 'NIÑO PALO BLANCO + PALO BLANCO');
+        // quitar el grupo devuelve la pelea
+        await ir(p, 'ajustes');
+        await regla.getByRole('button', { name: 'Quitar el grupo NIÑO PALO BLANCO y PALO BLANCO' }).click();
+        await contiene(aviso(p), 'La cartelera pasa de 0 a 1 pelea.');
+        // grupo a mano: se eligen las cuerdas en el diálogo
+        await regla.getByRole('button', { name: 'Agregar grupo' }).click();
+        await dialogo(p).getByRole('button', { name: 'Agregar grupo' }).click();
+        await contiene(dialogo(p).locator('[role="alert"]'), 'Elige al menos dos cuerdas.');
+        await dialogo(p).getByLabel('Los Cedros').check();
+        await dialogo(p).getByLabel('PALO BLANCO', { exact: true }).check();
+        await dialogo(p).getByRole('button', { name: 'Agregar grupo' }).click();
+        await contiene(aviso(p), 'Cuerdas aliadas: Los Cedros y PALO BLANCO.');
+        await contiene(regla.locator('.aliadas').first(), 'Los Cedros y PALO BLANCO');
+        await ir(p, 'movimientos');
+        await contiene(p.locator('.vista-movimientos'), 'cuerdas aliadas (Los Cedros y PALO BLANCO)');
+    });
+
     await prueba('teléfono (390 px): sin desbordes, menú lateral y formulario en diálogo', async (p) => {
         await cargarEjemplo(p);
         for (const ruta of ['resumen', 'inscripciones', 'emparejamientos', 'movimientos', 'reportes', 'ajustes']) {

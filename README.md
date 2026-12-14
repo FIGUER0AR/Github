@@ -32,7 +32,7 @@ Cada una responde una pregunta:
 | **Emparejamientos** | ¿Con quién pelea cada ave y quién se queda sin rival? Cartelera con la diferencia de peso de cada pelea y la razón de cada ave sin rival. |
 | **Movimientos** | ¿Qué cambió, cuándo y con qué efecto sobre el casado? Registro por día con filtros. |
 | **Reportes** | ¿Qué se imprime y qué se lleva? La hoja de la pantalla es la que sale en papel; descargas CSV y copia JSON. |
-| **Ajustes** | Datos del evento, reglas vigentes (con la opción pollo–gallo por acuerdo), importación de aves y zona de reinicio. |
+| **Ajustes** | Datos del evento, reglas vigentes (opción pollo–gallo por acuerdo y cuerdas aliadas), importación de aves y zona de reinicio. |
 
 Atajos: `/` enfoca la búsqueda global; `Esc` cierra diálogos y menús.
 
@@ -57,6 +57,10 @@ en un evento)
 - Las peleas se numeran **por peso**, de la más liviana a la más pesada (el Acuerdo no fija un orden por defecto).
 - Solo pelean aves del **mismo tipo** y de **cuerdas distintas**. Por acuerdo se puede cruzar **pollo con gallo** solo si el
   evento lo activa en Ajustes (apagado por defecto; al apagarlo se anulan esos cruces).
+- **Cuerdas aliadas**: grupos de cuerdas que no se cruzan entre sí, ni en el casado ni por acuerdo (por ejemplo, un comodín y
+  la cuerda de la que sale). Sin grupos la regla no aplica. El panel **sugiere grupos por el nombre** («COMODIN DUBAI» y
+  «DUBAI VICTORIA»; «NIÑO PALO BLANCO» y «PALO BLANCO»), sin unir por palabras comunes como «VICTORIA» u «OFICIAL»; el club
+  decide cuáles aplica. Al agregar un grupo se anulan los cruces por acuerdo entre esas cuerdas, y la hoja impresa los lista.
 - Máximo **4 aves por frente** de una misma cuerda.
 - La **jaula** es única por ave (60 por defecto; al importar aves se amplía hasta la jaula mayor del archivo).
 - El cruce **por acuerdo** de los representantes llega hasta **2 onzas**: el Acuerdo lista esa categoría pero no fija un tope.
@@ -126,6 +130,9 @@ sin placas), para no depender de los nombres.
 - 57 de las 59 peleas reales cumplen las reglas automáticas. Las otras dos se cruzaron por acuerdo: un pollo a 2 oz (el
   panel propone el **mismo rival** que eligió el club, reacomodando 5 peleas) y un **pollo con un gallo** (posible solo con
   la opción del evento activada).
+- En la cartelera real ninguna cuerda peleó con otra de nombre relacionado; sin la regla, el panel cruzaba dos pares
+  (NIÑO PALO BLANCO con PALO BLANCO y COMODIN 3F con 3/F). Con los **7 grupos de cuerdas aliadas** que sugiere el panel, el
+  casado sigue en 57 peleas automáticas y 59 con los dos acuerdos, y ninguna enfrenta cuerdas aliadas.
 - `tests/evento-real.test.js` comprueba estas cifras y `tests/e2e/panel.e2e.cjs` repite el flujo en el navegador:
   importar, dos acuerdos, cerrar, boleo y hoja impresa.
 
@@ -165,6 +172,7 @@ js/services/Estadisticas.js   cifras de las pantallas (las mismas que usa el rep
 js/services/Movimientos.js    registro de cambios
 js/services/Exportar.js       CSV
 js/services/ImportarCSV.js    lectura de CSV de aves (funciones puras)
+js/services/Aliadas.js        cuerdas aliadas: saneamiento y sugerencias por nombre (funciones puras)
 js/services/Demo.js           datos inventados de ejemplo
 js/utils/                     emparejamiento máximo, sorteo con semilla, formato
 js/ui/                        router, barra lateral, componentes y las seis vistas
@@ -178,14 +186,14 @@ El dominio (`js/models`, `js/services`, `js/utils`) no toca el DOM; la interfaz 
 ## Pruebas
 
 ```
-npm test                                  # 64 pruebas del dominio (Node 18 o superior)
+npm test                                  # 71 pruebas del dominio (Node 18 o superior)
 NODE_PATH=$(npm root -g) node tests/e2e/panel.e2e.cjs
-                                          # 16 pruebas del panel en un navegador real
+                                          # 17 pruebas del panel en un navegador real
 ```
 
 La E2E levanta su propio servidor estático y usa Playwright instalado de forma global (no es dependencia del proyecto).
 Cubre las reglas con sus mensajes exactos, el casado en vivo, las fases, los acuerdos, la copia e importación, la impresión,
-el escape de HTML, el teclado, el movimiento reducido, el teléfono (390 px) y la cartelera real anónima.
+el escape de HTML, el teclado, el movimiento reducido, el teléfono (390 px), la cartelera real anónima y las cuerdas aliadas.
 
 ## Pendientes por definir con el club
 
@@ -194,8 +202,8 @@ el escape de HTML, el teclado, el movimiento reducido, el teléfono (390 px) y l
 - Si el orden va siempre por boleo o a veces por peso, y quién lo hace.
 - Quién casa y qué significan la **placa**, el **anillo** y la **marca** (en la cartelera real solo los pollos llevan
   marca, de 04 a 07, y el anillo coincide con la jaula). Si la marca indica edad, ¿debe limitar el casado?
-- **Cuerdas relacionadas** (comodines y la cuerda de la que salen): en la cartelera real nunca se cruzaron entre sí; el
-  panel todavía no lo impide. ¿Hace falta una regla de cuerdas aliadas?
+- **Cuerdas aliadas**: ¿son correctos los 7 grupos que sugiere el panel para la cartelera real? ¿«EL PEÑON 3/F» es del
+  mismo grupo que «3/F»? ¿«RANCHO LA PERLA» y «LA PERLA», o «PLAYA AGROCAMPO» y «AGROCAMPO», son la misma cuerda?
 - ¿Se cruza **pollo con gallo** por acuerdo? (La cartelera real lo hizo una vez.)
 - ¿Se pesa alguna vez en **décimas de onza**? La hoja escribe 3-10.0.
 - Reglas del Acuerdo que el panel aún no modela: segundo pesaje (num. 1.2), aves con enfermedad visible (1.3), aves

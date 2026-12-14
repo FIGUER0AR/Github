@@ -2,7 +2,7 @@ import { emparejamientoMaximo } from '../utils/Emparejamiento.js';
 import { generador, barajar } from '../utils/Aleatorio.js';
 import {
     ACUERDO_MAX_ONZAS, TOLERANCIA_ONZAS,
-    diferenciaOnzas, mismaCuerda, sePuedenCasar, sePuedenCasarPorAcuerdo,
+    diferenciaOnzas, mismaCuerda, noSeCruzan, sePuedenCasar, sePuedenCasarPorAcuerdo,
 } from './Reglas.js';
 
 /**
@@ -14,9 +14,10 @@ import {
  * @param {'peso'|'boleo'} opciones.modoOrden        'peso': de la más liviana a la más pesada; 'boleo': sorteo
  * @param {number}  opciones.semilla     semilla del sorteo (mismo resultado en pantalla y en el reporte)
  * @param {boolean} opciones.entreTipos  el evento permite cruzar pollo con gallo por acuerdo
+ * @param {Map<string,number>} opciones.aliadas  cuerdas aliadas que no se cruzan (ver mapaAliadas)
  * @returns {{ pares: {a,b,orden,diferencia,porAcuerdo}[], sinRival: Gallo[], invalidos: object[] }}
  */
-export function calcularCasado(aves, { acuerdos = [], modoOrden = 'peso', semilla = 1, entreTipos = false } = {}) {
+export function calcularCasado(aves, { acuerdos = [], modoOrden = 'peso', semilla = 1, entreTipos = false, aliadas = null } = {}) {
     // De menor a mayor peso (a igual peso se respeta el orden de registro).
     const ordenadas = [...aves].sort((a, b) => a.pesoTotalOnzas - b.pesoTotalOnzas);
     const posicion = new Map(ordenadas.map((g, i) => [g, i]));
@@ -30,7 +31,7 @@ export function calcularCasado(aves, { acuerdos = [], modoOrden = 'peso', semill
     for (const acuerdo of acuerdos) {
         const a = porId.get(acuerdo.a);
         const b = porId.get(acuerdo.b);
-        if (!a || !b || usadas.has(a) || usadas.has(b) || !sePuedenCasarPorAcuerdo(a, b, { entreTipos })) {
+        if (!a || !b || usadas.has(a) || usadas.has(b) || !sePuedenCasarPorAcuerdo(a, b, { entreTipos, aliadas })) {
             invalidos.push(acuerdo);
             continue;
         }
@@ -49,7 +50,7 @@ export function calcularCasado(aves, { acuerdos = [], modoOrden = 'peso', semill
             // Ordenadas por peso: si ésta ya pesa demasiado, las siguientes también.
             if (libres[j].pesoTotalOnzas - libres[i].pesoTotalOnzas > TOLERANCIA_ONZAS) break;
 
-            if (sePuedenCasar(libres[i], libres[j])) {
+            if (sePuedenCasar(libres[i], libres[j], { aliadas })) {
                 vecinos[i].push(j);
                 vecinos[j].push(i);
             }
@@ -88,13 +89,14 @@ export function calcularCasado(aves, { acuerdos = [], modoOrden = 'peso', semill
 /**
  * Por qué un ave se quedó sin rival, con el rival más cercano y quién podría cruzarla por acuerdo.
  *   codigo: 'unica'        no hay otra ave de su tipo
- *           'misma-cuerda' las demás de su tipo son de su misma cuerda
+ *           'misma-cuerda' las demás de su tipo son de su misma cuerda (o de cuerdas aliadas)
  *           'peso'         hay rivales de su tipo y otra cuerda, pero a más de 1 oz
  *           'impar'        tiene rivales a ±1 oz, pero todos quedaron casados con otras aves
  */
 export function explicarSinRival(ave, aptas, sinRival, { casado = null, opciones = {} } = {}) {
+    const aliadas = opciones.aliadas ?? null;
     const otras = aptas.filter(o => o !== ave && o.tipo === ave.tipo);
-    const rivales = otras.filter(o => !mismaCuerda(o, ave));
+    const rivales = otras.filter(o => !noSeCruzan(o, ave, aliadas));
     const cercano = (lista) => lista
         .map(o => ({ ave: o, diferencia: diferenciaOnzas(o, ave) }))
         .sort((x, y) => x.diferencia - y.diferencia || x.ave.jaula - y.ave.jaula);
@@ -114,12 +116,17 @@ export function explicarSinRival(ave, aptas, sinRival, { casado = null, opciones
         texto = `Es la única ${ave.tipo.toLowerCase()} inscrita y aún no tiene con quién cruzarse.`;
     } else if (rivales.length === 0) {
         codigo = 'misma-cuerda';
-        texto = `Las demás aves de su tipo son de su misma cuerda (${ave.cuerda}).`;
+        texto = otras.some(o => !mismaCuerda(o, ave))
+            ? `Las demás aves de su tipo son de su cuerda (${ave.cuerda}) o de cuerdas aliadas, que no se cruzan entre sí.`
+            : `Las demás aves de su tipo son de su misma cuerda (${ave.cuerda}).`;
     } else if (dentro.length === 0) {
         codigo = 'peso';
-        // ¿Hay aves a ±1 oz que no sirven solo por ser de su propia cuerda?
-        const propiasCerca = otras.some(o => mismaCuerda(o, ave) && diferenciaOnzas(o, ave) <= TOLERANCIA_ONZAS);
-        texto = propiasCerca
+        // ¿Hay aves a ±1 oz que no sirven solo por ser de su propia cuerda o de una aliada?
+        const cerca = otras.filter(o => diferenciaOnzas(o, ave) <= TOLERANCIA_ONZAS);
+        const conAliadas = cerca.some(o => !mismaCuerda(o, ave));
+        texto = cerca.length && conAliadas
+            ? `Las aves a ±${TOLERANCIA_ONZAS} oz de su peso son de su propia cuerda o de cuerdas aliadas, que no se cruzan entre sí.`
+            : cerca.length
             ? `Las aves a ±${TOLERANCIA_ONZAS} oz de su peso son de su propia cuerda, y una cuerda no cruza sus aves entre sí.`
             : `Ningún ${ave.tipo.toLowerCase()} de otra cuerda está a ±${TOLERANCIA_ONZAS} oz de su peso.`;
     } else {
@@ -146,14 +153,14 @@ export function explicarSinRival(ave, aptas, sinRival, { casado = null, opciones
  * @param {object} opciones  las mismas de calcularCasado (acuerdos, entreTipos...)
  */
 export function candidatasDeAcuerdo(ave, aptas, casado, opciones = {}) {
-    const { acuerdos = [], entreTipos = false } = opciones;
+    const { acuerdos = [], entreTipos = false, aliadas = null } = opciones;
     const pares = casado.peleas ?? casado.pares;
     const enAcuerdo = new Set(acuerdos.flatMap(x => [x.a, x.b]));
     if (enAcuerdo.has(ave.id) || !casado.sinRival.includes(ave)) return [];
     const actuales = new Set(pares.map(p => clavePelea(p.a, p.b)));
     const lista = [];
     for (const otra of aptas) {
-        if (otra === ave || enAcuerdo.has(otra.id) || !sePuedenCasarPorAcuerdo(ave, otra, { entreTipos })) continue;
+        if (otra === ave || enAcuerdo.has(otra.id) || !sePuedenCasarPorAcuerdo(ave, otra, { entreTipos, aliadas })) continue;
         const base = { ave: otra, diferencia: diferenciaOnzas(ave, otra), mismoTipo: otra.tipo === ave.tipo };
         if (casado.sinRival.includes(otra)) {
             lista.push({ ...base, directa: true, cambios: 0 });
