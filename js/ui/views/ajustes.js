@@ -1,9 +1,9 @@
 import { h, nuevoId } from '../dom.js';
 import { icono } from '../iconos.js';
-import { confirmar } from '../dialogo.js';
+import { abrirDialogo, confirmar } from '../dialogo.js';
 import { ORIGEN, REGLAS } from '../etiquetas.js';
 import { alerta, boton, cabecera } from '../componentes/comunes.js';
-import { descargarCopia, importarCopia } from './reportes.js';
+import { descargarCopia, importarAvesCSV, importarCopia } from './reportes.js';
 import { ErrorDeCampo } from '../../models/Errores.js';
 import { pluralizar } from '../../utils/Formatter.js';
 
@@ -37,6 +37,7 @@ export function crearAjustes({ g, avisos }) {
         campos.lugar.value = e.lugar;
         campos.autorizacion.value = e.autorizacion;
         campos.jaulasDisponibles.value = String(e.jaulasDisponibles);
+        entreTipos.checked = e.acuerdoEntreTipos === true;
     }
 
     function guardarEvento(ev) {
@@ -83,15 +84,127 @@ export function crearAjustes({ g, avisos }) {
     campos.nombre.closest('.campo').classList.add('ancho');
 
     // ------------------------------------------------------------ reglas
+    const idEntreTipos = nuevoId('ajuste-entre-tipos');
+    const entreTipos = h('input', {
+        id: idEntreTipos, type: 'checkbox', role: 'switch', class: 'interruptor', 'aria-describedby': `${idEntreTipos}-ayuda`,
+        onchange: async () => {
+            const activar = entreTipos.checked;
+            const mixtos = g.acuerdos.filter((a) => {
+                const x = g.registros.find((r) => r.id === a.a); const y = g.registros.find((r) => r.id === a.b);
+                return x && y && x.tipo !== y.tipo;
+            }).length;
+            if (!activar && mixtos > 0) {
+                const ok = await confirmar({
+                    titulo: 'Dejar de cruzar pollo con gallo',
+                    mensaje: `Se anularán ${pluralizar(mixtos, 'cruce por acuerdo', 'cruces por acuerdo')} entre pollo y gallo, y esas aves vuelven al casado normal.`,
+                    confirmar: 'Anular y desactivar',
+                    peligro: true,
+                });
+                if (!ok) { entreTipos.checked = true; return; }
+            }
+            g.configurarEvento({ acuerdoEntreTipos: activar });
+            avisos.ok(activar ? 'Se permite cruzar pollo con gallo por acuerdo.' : 'Ya no se cruza pollo con gallo por acuerdo.');
+        },
+    });
+    const opcionEntreTipos = h('div', { class: 'regla regla-opcion' },
+        h('div', { class: 'regla-opcion-texto' },
+            h('label', { class: 'regla-titulo', for: idEntreTipos }, 'Cruzar pollo con gallo por acuerdo',
+                h('span', { class: 'origen club', title: ORIGEN.club.ayuda }, ORIGEN.club.etiqueta)),
+            h('p', { class: 'regla-texto', id: `${idEntreTipos}-ayuda` },
+                'Apagado por defecto. Si el club lo admite, un pollo sin rival puede cruzarse con un gallo hasta 2 onzas de diferencia, con el acuerdo de ambos representantes. El casado automático sigue siendo del mismo tipo.')),
+        entreTipos);
+
+    // cuerdas aliadas: grupos de cuerdas que no se cruzan entre sí
+    const listaAliadas = h('ul', { class: 'aliadas' });
+    const sugerencias = h('div', { class: 'aliadas-sugerencias' });
+    const unirConY = (l) => (l.length <= 1 ? l.join('') : `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}`);
+
+    function guardarAliadas(grupos, mensaje) {
+        g.configurarEvento({ cuerdasAliadas: grupos });
+        const ultimo = g.movimientos.items[0];
+        const efecto = ultimo?.peleas && ultimo.peleas[0] !== ultimo.peleas[1]
+            ? ` La cartelera pasa de ${ultimo.peleas[0]} a ${pluralizar(ultimo.peleas[1], 'pelea')}.` : '';
+        avisos.ok(`${mensaje}${efecto}`);
+    }
+
+    function dialogoGrupo() {
+        const cuerdas = [...g.cuerdas].sort((x, y) => x.nombre.localeCompare(y.nombre, 'es'));
+        const error = h('div', { class: 'dialogo-error' });
+        const enGrupo = new Set(g.evento.cuerdasAliadas.flat());
+        const casillas = cuerdas.map((c) => h('label', { class: 'casilla' },
+            h('input', { type: 'checkbox', value: c.clave }), h('span', {}, c.nombre),
+            enGrupo.has(c.clave) && h('span', { class: 'casilla-nota' }, 'ya en un grupo')));
+        return abrirDialogo({
+            titulo: 'Agregar cuerdas aliadas',
+            descripcion: 'Las cuerdas que elijas no se cruzarán entre sí, ni en el casado automático ni por acuerdo. Si eliges una que ya está en un grupo, los dos grupos se unen.',
+            cuerpo: [h('fieldset', { class: 'casillas' }, h('legend', { class: 'sr-solo' }, 'Cuerdas del grupo'), casillas), error],
+            acciones: [
+                { etiqueta: 'Cancelar', valor: false },
+                {
+                    etiqueta: 'Agregar grupo',
+                    variante: 'primario',
+                    alHacer: (cerrar) => {
+                        const elegidas = casillas.map((c) => c.querySelector('input')).filter((i) => i.checked).map((i) => i.value);
+                        if (elegidas.length < 2) {
+                            error.replaceChildren(alerta('Elige al menos dos cuerdas.'));
+                            return;
+                        }
+                        const nombres = cuerdas.filter((c) => elegidas.includes(c.clave)).map((c) => c.nombre);
+                        guardarAliadas([...g.evento.cuerdasAliadas, elegidas], `Cuerdas aliadas: ${unirConY(nombres)}.`);
+                        cerrar(true);
+                    },
+                },
+            ],
+            ancho: 520,
+        });
+    }
+
+    function pintarAliadas() {
+        const grupos = g.gruposAliados();
+        listaAliadas.replaceChildren(...grupos.map((nombres, i) => h('li', { class: 'aliada' },
+            h('span', { class: 'aliada-nombres' }, unirConY(nombres)),
+            boton('Quitar', {
+                variante: 'texto',
+                'aria-label': `Quitar el grupo ${unirConY(nombres)}`,
+                onclick: () => guardarAliadas(g.evento.cuerdasAliadas.filter((_, j) => j !== i), `Ya no son aliadas: ${unirConY(nombres)}.`),
+            }))));
+        listaAliadas.hidden = grupos.length === 0;
+        const propuestas = g.sugerirCuerdasAliadas();
+        sugerencias.replaceChildren(...(propuestas.length === 0 ? [] : [
+            h('p', { class: 'aliadas-titulo' }, `Sugeridas por el nombre (${propuestas.length})`),
+            h('ul', { class: 'aliadas' }, propuestas.map((nombres) => h('li', { class: 'aliada sugerida' },
+                h('span', { class: 'aliada-nombres' }, unirConY(nombres)),
+                boton('Agregar', {
+                    variante: 'texto',
+                    'aria-label': `Agregar el grupo ${unirConY(nombres)}`,
+                    onclick: () => guardarAliadas([...g.evento.cuerdasAliadas, nombres], `Cuerdas aliadas: ${unirConY(nombres)}.`),
+                })))),
+            propuestas.length > 1 && boton(`Agregar las ${propuestas.length}`, {
+                variante: 'pequeno',
+                onclick: () => guardarAliadas([...g.evento.cuerdasAliadas, ...propuestas], `${pluralizar(propuestas.length, 'grupo')} de cuerdas aliadas agregados.`),
+            }),
+        ]));
+        botonGrupo.disabled = g.cuerdas.length < 2;
+    }
+
+    const botonGrupo = boton('Agregar grupo', { variante: 'pequeno', icono: 'mas', onclick: dialogoGrupo });
+    const opcionAliadas = h('div', { class: 'regla regla-aliadas' },
+        h('p', { class: 'regla-titulo' }, 'Cuerdas aliadas',
+            h('span', { class: 'origen club', title: ORIGEN.club.ayuda }, ORIGEN.club.etiqueta)),
+        h('p', { class: 'regla-texto' },
+            'Cuerdas que no se cruzan entre sí, por ejemplo un comodín y la cuerda de la que sale. Sin grupos, la regla no aplica. Al agregar un grupo se anulan los cruces por acuerdo entre esas cuerdas.'),
+        listaAliadas, sugerencias, h('div', { class: 'aliadas-acciones' }, botonGrupo));
+
     const panelReglas = h('section', { class: 'panel ajuste', 'aria-label': 'Reglas del casado' },
         h('div', { class: 'ajuste-info' }, h('h2', {}, 'Reglas del casado'),
             h('p', {}, 'Así se decide quién pelea con quién. Las marcadas como regla del club hay que confirmarlas con el club antes de un evento real.')),
         h('div', { class: 'ajuste-cuerpo' }, h('div', { class: 'reglas' }, REGLAS.map((r) => h('div', { class: 'regla' },
             h('p', { class: 'regla-titulo' }, r.titulo, h('span', { class: `origen ${r.origen}`, title: ORIGEN[r.origen].ayuda }, ORIGEN[r.origen].etiqueta)),
-            h('p', { class: 'regla-texto' }, r.texto))))));
+            h('p', { class: 'regla-texto' }, r.texto))), opcionEntreTipos, opcionAliadas)));
 
     // ------------------------------------------------------------ datos
     const importar = importarCopia({ g, avisos });
+    const importarCSV = importarAvesCSV({ g, avisos });
     const accion = (titulo, texto, etiqueta, iconoNombre, onclick, variante = 'pequeno') => h('div', { class: 'accion-dato' },
         h('div', {}, h('b', {}, titulo), h('p', {}, texto)),
         boton(etiqueta, { icono: iconoNombre, onclick, variante }));
@@ -129,8 +242,9 @@ export function crearAjustes({ g, avisos }) {
         h('div', { class: 'ajuste-cuerpo' }, h('div', { class: 'acciones-datos' },
             accion('Datos de ejemplo', 'Aves inventadas de 8 cuerdas, con casos de aves sin rival para practicar.', 'Cargar ejemplo', 'datos', cargarEjemplo),
             accion('Copia de seguridad', 'Descarga un archivo JSON con todo el panel.', 'Descargar copia', 'descargar', () => descargarCopia(g)),
+            accion('Importar aves (CSV)', 'Agrega aves desde una hoja de cálculo: una fila por ave con Cuerda, Frente, Ciudad, Color, Peso (3-10), Jaula y Tipo. Placa, Anillo y Marca son opcionales.', 'Elegir CSV', 'subir', importarCSV.abrir),
             accion('Importar copia', 'Reemplaza los datos actuales por los de un archivo de copia.', 'Elegir archivo', 'subir', importar.abrir)),
-            importar.entrada));
+            importar.entrada, importarCSV.entrada));
 
     const panelPeligro = h('section', { class: 'panel ajuste zona-peligro', 'aria-label': 'Reiniciar el panel' },
         h('div', { class: 'ajuste-info' }, h('h2', {}, 'Reiniciar'),
@@ -140,10 +254,15 @@ export function crearAjustes({ g, avisos }) {
             boton('Reiniciar el panel', { variante: 'peligro pequeno', icono: 'papelera', onclick: reiniciar }))));
 
     rellenar();
+    pintarAliadas();
     const el = h('div', { class: 'vista vista-ajustes' }, encabezado, h('div', { class: 'ajustes' }, panelEvento, panelReglas, panelDatos, panelPeligro));
     return {
         el,
-        refrescar(cambio) { if (cambio.tipo === 'datos') rellenar(); },
+        refrescar(cambio) {
+            if (cambio.tipo === 'datos') rellenar();
+            else entreTipos.checked = g.evento.acuerdoEntreTipos === true;
+            pintarAliadas();
+        },
         destruir() { clearTimeout(temporizador); },
     };
 }

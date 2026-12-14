@@ -1,11 +1,13 @@
 import { Gallo } from '../models/Gallo.js';
-import { ErrorDeRegla } from '../models/Errores.js';
-import { calcularCasado, compararCasados } from './Casado.js';
+import { ErrorDeCampo, ErrorDeRegla } from '../models/Errores.js';
+import { calcularCasado, clavePelea, compararCasados } from './Casado.js';
+import { avesDesdeCSV } from './ImportarCSV.js';
 import { Movimientos } from './Movimientos.js';
 import {
     ACUERDO_MAX_ONZAS, JAULAS_POR_DEFECTO, MAX_AVES_POR_FRENTE, MENSAJE_INSCRIPCION_CERRADA,
-    mensajeFrenteLleno, mensajeJaulaOcupada, sePuedenCasarPorAcuerdo,
+    mapaAliadas, mensajeFrenteLleno, mensajeJaulaOcupada, sePuedenCasarPorAcuerdo, sonAliadas,
 } from './Reglas.js';
+import { sanearGrupos, sugerirGruposAliados } from './Aliadas.js';
 import { crearAvesDeEjemplo } from './Demo.js';
 import { semillaNueva } from '../utils/Aleatorio.js';
 import { formatearDiferencia, formatearPeso, normalizarClave, pluralizar } from '../utils/Formatter.js';
@@ -26,6 +28,11 @@ function fechaISOValida(iso) {
     return f.getFullYear() === a && f.getMonth() === m - 1 && f.getDate() === d;
 }
 
+/** ["A", "B", "C"] → "A, B y C". */
+function unirConY(lista) {
+    return lista.length <= 1 ? lista.join('') : `${lista.slice(0, -1).join(', ')} y ${lista[lista.length - 1]}`;
+}
+
 export function eventoPorDefecto() {
     return {
         nombre: 'Evento de práctica',
@@ -37,6 +44,8 @@ export function eventoPorDefecto() {
         jaulasDisponibles: JAULAS_POR_DEFECTO,
         modoOrden: 'peso',           // 'peso' | 'boleo'
         semillaBoleo: null,
+        acuerdoEntreTipos: false,    // permitir cruzar pollo con gallo por acuerdo (regla del club por confirmar)
+        cuerdasAliadas: [],          // grupos de claves de cuerda que no se cruzan entre sí (vacío = la regla no aplica)
     };
 }
 
@@ -57,6 +66,8 @@ function sanearEvento(e) {
             ? dato.jaulasDisponibles : base.jaulasDisponibles,
         modoOrden: dato.modoOrden === 'boleo' ? 'boleo' : 'peso',
         semillaBoleo: Number.isInteger(dato.semillaBoleo) ? dato.semillaBoleo : null,
+        acuerdoEntreTipos: dato.acuerdoEntreTipos === true,
+        cuerdasAliadas: sanearGrupos(dato.cuerdasAliadas),
     };
 }
 
@@ -67,7 +78,9 @@ const resumenAve = (g) => ({
 
 const ETIQUETAS_CAMPO = {
     cuerda: 'Cuerda', frente: 'Frente', ciudad: 'Ciudad', color: 'Color', jaula: 'Jaula', tipo: 'Tipo', peso: 'Peso',
+    placa: 'Placa', anillo: 'Anillo', marca: 'Marca',
 };
+const sinDato = (v) => (v === '' ? 'sin dato' : v);
 
 export class Gallera {
     constructor() {
@@ -168,7 +181,38 @@ export class Gallera {
             acuerdos: this.acuerdos,
             modoOrden: this.evento.modoOrden,
             semilla: this.evento.semillaBoleo ?? 1,
+            entreTipos: this.evento.acuerdoEntreTipos,
+            aliadas: mapaAliadas(this.evento.cuerdasAliadas),
         };
+    }
+
+    /** Los grupos de cuerdas aliadas con los nombres de las cuerdas (la clave, si la cuerda ya no existe). */
+    gruposAliados() {
+        const nombres = new Map(this.cuerdas.map(c => [c.clave, c.nombre]));
+        for (const g of this.registros) if (!nombres.has(g.claveCuerda)) nombres.set(g.claveCuerda, g.cuerda);
+        return this.evento.cuerdasAliadas.map(grupo => grupo.map(clave => nombres.get(clave) ?? clave));
+    }
+
+    /**
+     * Grupos de cuerdas aliadas que se pueden proponer por el nombre (comodines y cuerdas cuyo nombre contiene
+     * el de otra), sin los que ya están definidos.
+     */
+    sugerirCuerdasAliadas() {
+        const nombres = [...new Set(this.registros.map(g => g.cuerda))];
+        const actuales = new Set(this.evento.cuerdasAliadas.map(g => g.join('|')));
+        return sugerirGruposAliados(nombres)
+            .filter(grupo => !actuales.has(sanearGrupos([grupo])[0]?.join('|')))
+            .filter(grupo => {
+                // si todas sus cuerdas ya están en un mismo grupo, no hay nada que sugerir
+                const mapa = mapaAliadas(this.evento.cuerdasAliadas);
+                const ids = grupo.map(n => mapa.get(normalizarClave(n)));
+                return !(ids[0] !== undefined && ids.every(x => x === ids[0]));
+            });
+    }
+
+    /** Las opciones con que se calcula el casado (para buscar cruces por acuerdo desde la interfaz). */
+    opcionesCasado() {
+        return this._opcionesCasado();
     }
 
     _pares() {
@@ -299,9 +343,9 @@ export class Gallera {
         this._asegurarCuerda(gallo.cuerda);
 
         const lineas = [];
-        for (const campo of ['cuerda', 'frente', 'ciudad', 'color', 'jaula', 'tipo']) {
+        for (const campo of ['cuerda', 'frente', 'ciudad', 'color', 'jaula', 'tipo', 'placa', 'anillo', 'marca']) {
             if (antesDatos[campo] !== gallo[campo]) {
-                lineas.push(`${ETIQUETAS_CAMPO[campo]}: ${antesDatos[campo]} a ${gallo[campo]}`);
+                lineas.push(`${ETIQUETAS_CAMPO[campo]}: ${sinDato(antesDatos[campo])} a ${sinDato(gallo[campo])}`);
             }
         }
         if (pesoAntes !== gallo.pesoTotalOnzas) {
@@ -388,8 +432,9 @@ export class Gallera {
     // ------------------------------------------------------------------ cruces por acuerdo
 
     /**
-     * Cruza por acuerdo de los representantes dos aves que quedaron sin rival
-     * (Acuerdo 009 de 2005, art. 4: igualdad de peso, 1 oz o 2 oz de diferencia).
+     * Cruza por acuerdo de los representantes dos aves (Acuerdo 009 de 2005, art. 4: igualdad de peso,
+     * 1 oz o 2 oz de diferencia). Al menos una debe estar sin rival. Si la otra ya tiene pelea, el cruce
+     * solo se acepta si la cartelera gana una pelea: el casado se reacomoda y nadie más queda por fuera.
      */
     acordarCruce(idA, idB, nota = '') {
         const a = this.buscar(idA);
@@ -397,22 +442,39 @@ export class Gallera {
         if (!a.apta || !b.apta) {
             throw new ErrorDeRegla('Solo se pueden cruzar aves aptas.', null, 'acuerdo');
         }
-        if (!sePuedenCasarPorAcuerdo(a, b)) {
+        const entreTipos = this.evento.acuerdoEntreTipos;
+        const aliadas = mapaAliadas(this.evento.cuerdasAliadas);
+        if (sonAliadas(a, b, aliadas)) {
+            throw new ErrorDeRegla(`${a.cuerda} y ${b.cuerda} son cuerdas aliadas: no se cruzan entre sí.`, null, 'acuerdo');
+        }
+        if (!sePuedenCasarPorAcuerdo(a, b, { entreTipos, aliadas })) {
             throw new ErrorDeRegla(
-                `Para cruzar por acuerdo deben ser del mismo tipo, de cuerdas distintas y con hasta ${ACUERDO_MAX_ONZAS} oz de diferencia.`,
+                `Para cruzar por acuerdo deben ser ${entreTipos ? '' : 'del mismo tipo, '}de cuerdas distintas y con hasta ${ACUERDO_MAX_ONZAS} oz de diferencia.`,
                 null, 'acuerdo');
         }
+        if (this.acuerdos.some(x => [x.a, x.b].includes(a.id) || [x.a, x.b].includes(b.id))) {
+            throw new ErrorDeRegla('Una de las dos aves ya tiene un cruce por acuerdo.', null, 'acuerdo');
+        }
         const { sinRival } = this.casado;
-        if (!sinRival.includes(a) || !sinRival.includes(b)) {
-            throw new ErrorDeRegla('Solo se pueden cruzar por acuerdo aves que quedaron sin rival.', null, 'acuerdo');
+        if (!sinRival.includes(a) && !sinRival.includes(b)) {
+            throw new ErrorDeRegla('Para cruzar por acuerdo, al menos una de las dos aves debe estar sin rival.', null, 'acuerdo');
         }
         const antes = this._pares();
+        const propuestos = [...this.acuerdos, { a: a.id, b: b.id }];
+        const prueba = calcularCasado(this.aptas(), { ...this._opcionesCasado(), acuerdos: propuestos });
+        if (prueba.pares.length <= antes.pares.length) {
+            throw new ErrorDeRegla('Ese cruce no suma peleas: dejaría a otra ave sin rival.', null, 'acuerdo');
+        }
         this.acuerdos.push({ a: a.id, b: b.id, nota: String(nota ?? '').trim().slice(0, 200), creadoEn: this.reloj() });
         const despues = this._pares();
+        const nuevas = new Set(despues.pares.map(p => clavePelea(p.a, p.b)));
+        const reacomodadas = antes.pares.filter(p => !nuevas.has(clavePelea(p.a, p.b))).length;
+        const tipos = a.tipo === b.tipo ? '' : ` ${a.tipo} con ${b.tipo.toLowerCase()}.`;
         this.movimientos.registrar({
             tipo: 'acuerdo',
             titulo: 'Cruce por acuerdo',
-            detalle: `${a.cuerda} (${formatearPeso(a.pesoTotalOnzas)}) con ${b.cuerda} (${formatearPeso(b.pesoTotalOnzas)}): ${formatearDiferencia(Math.abs(a.pesoTotalOnzas - b.pesoTotalOnzas))}.`,
+            detalle: `${a.cuerda} (${formatearPeso(a.pesoTotalOnzas)}) con ${b.cuerda} (${formatearPeso(b.pesoTotalOnzas)}): ${formatearDiferencia(Math.abs(a.pesoTotalOnzas - b.pesoTotalOnzas))}.${tipos}`
+                + (reacomodadas ? ` Se reacomodaron ${pluralizar(reacomodadas, 'pelea')} sin perder ninguna.` : ''),
             ave: resumenAve(a),
             rival: resumenAve(b),
             peleas: [antes.pares.length, despues.pares.length],
@@ -459,7 +521,7 @@ export class Gallera {
         for (const x of afectados) {
             const a = this.registros.find(g => g.id === x.a);
             const b = this.registros.find(g => g.id === x.b);
-            if (!a || !b || !a.apta || !b.apta || !sePuedenCasarPorAcuerdo(a, b)) {
+            if (!a || !b || !a.apta || !b.apta || !sePuedenCasarPorAcuerdo(a, b, this._opcionesCasado())) {
                 this._anularAcuerdosDe(gallo, 'Ave editada');
                 return;
             }
@@ -575,12 +637,56 @@ export class Gallera {
             if (v !== actual.jaulasDisponibles) { siguiente.jaulasDisponibles = v; cambios.push('jaulas disponibles'); }
         }
 
+        if ('acuerdoEntreTipos' in parcial) {
+            const v = parcial.acuerdoEntreTipos === true;
+            if (v !== actual.acuerdoEntreTipos) {
+                siguiente.acuerdoEntreTipos = v;
+                cambios.push(v ? 'se permite cruzar pollo con gallo por acuerdo' : 'ya no se cruza pollo con gallo por acuerdo');
+            }
+        }
+
+        let cambiaCasado = false;
+        if ('cuerdasAliadas' in parcial) {
+            const v = sanearGrupos(parcial.cuerdasAliadas);
+            if (JSON.stringify(v) !== JSON.stringify(actual.cuerdasAliadas)) {
+                siguiente.cuerdasAliadas = v;
+                cambiaCasado = true;
+                const nombres = new Map(this.cuerdas.map(c => [c.clave, c.nombre]));
+                const grupo = (g) => unirConY(g.map(c => nombres.get(c) ?? c));
+                cambios.push(v.length ? `cuerdas aliadas (${v.map(grupo).join('; ')})` : 'ya no hay cuerdas aliadas');
+            }
+        }
+        if (siguiente.acuerdoEntreTipos !== actual.acuerdoEntreTipos) cambiaCasado = true;
+
         if (cambios.length === 0) return this.evento;
+        const antes = cambiaCasado ? this._pares() : null;
         this.evento = siguiente;
+        if (!siguiente.acuerdoEntreTipos) {
+            // Los cruces pollo–gallo que ya estaban dejan de aplicar.
+            for (const x of [...this.acuerdos]) {
+                const a = this.registros.find(g => g.id === x.a);
+                const b = this.registros.find(g => g.id === x.b);
+                if (a && b && a.tipo !== b.tipo) this._anularAcuerdosDe(a, 'Cruce pollo–gallo desactivado');
+            }
+        }
+        if (siguiente.cuerdasAliadas.length) {
+            // Los cruces entre cuerdas que ahora son aliadas dejan de aplicar.
+            const aliadas = mapaAliadas(siguiente.cuerdasAliadas);
+            for (const x of [...this.acuerdos]) {
+                const a = this.registros.find(g => g.id === x.a);
+                const b = this.registros.find(g => g.id === x.b);
+                if (a && b && sonAliadas(a, b, aliadas)) this._anularAcuerdosDe(a, 'Cuerdas aliadas');
+            }
+        }
+        const despues = cambiaCasado ? this._pares() : null;
         this.movimientos.registrar({
             tipo: 'evento',
             titulo: 'Evento actualizado',
             detalle: `Cambió: ${cambios.join(', ')}.`,
+            ...(cambiaCasado ? {
+                peleas: [antes.pares.length, despues.pares.length],
+                sinRival: [antes.sinRival.length, despues.sinRival.length],
+            } : {}),
         }, this.reloj());
         this._cambio('evento');
         return this.evento;
@@ -598,6 +704,83 @@ export class Gallera {
             acuerdos: this.acuerdos.map(a => ({ ...a })),
             movimientos: this.movimientos.toJSON(),
         };
+    }
+
+    /**
+     * Inscribe de una vez las aves de una planilla CSV. O entran todas o no entra ninguna:
+     * cada fila pasa por las mismas reglas que el formulario (campos, jaula única, aves por frente).
+     * @returns {{ importadas: number, cuerdas: number, peleas: [number, number] }}
+     * @throws {ErrorDeRegla} con `errores`: [{ fila, mensaje }] (código 'importacion')
+     */
+    importarAves(texto, { nombreArchivo = '' } = {}) {
+        if (!this.inscripcionAbierta) {
+            throw new ErrorDeRegla(MENSAJE_INSCRIPCION_CERRADA, null, 'cerrada');
+        }
+        const leido = avesDesdeCSV(texto);
+        const errores = [...leido.errores];
+        const nuevas = [];
+        const ocupadas = new Map(this.registros.map(g => [g.jaula, 'otra ave ya inscrita']));
+        const porFrente = new Map();
+        for (const g of this.registros) {
+            const clave = `${g.claveCuerda}#${g.frente}`;
+            porFrente.set(clave, (porFrente.get(clave) ?? 0) + 1);
+        }
+        const nombres = new Map(this.cuerdas.map(c => [c.clave, c.nombre]));
+        const marca = this.reloj();
+        leido.aves.forEach(({ fila, datos }, i) => {
+            try {
+                const canonico = nombres.get(normalizarClave(datos.cuerda)) ?? datos.cuerda;
+                const gallo = new Gallo({ ...datos, cuerda: canonico, creadoEn: marca + i });
+                if (ocupadas.has(gallo.jaula)) {
+                    const otra = ocupadas.get(gallo.jaula);
+                    throw new ErrorDeRegla(`${mensajeJaulaOcupada(gallo.jaula)} (${typeof otra === 'number' ? `fila ${otra}` : otra})`, 'jaula', 'jaula-ocupada');
+                }
+                const clave = `${gallo.claveCuerda}#${gallo.frente}`;
+                if ((porFrente.get(clave) ?? 0) >= MAX_AVES_POR_FRENTE) {
+                    throw new ErrorDeRegla(mensajeFrenteLleno(gallo.frente, gallo.cuerda), 'frente', 'frente-lleno');
+                }
+                ocupadas.set(gallo.jaula, fila);
+                porFrente.set(clave, (porFrente.get(clave) ?? 0) + 1);
+                if (!nombres.has(gallo.claveCuerda)) nombres.set(gallo.claveCuerda, gallo.cuerda);
+                nuevas.push(gallo);
+            } catch (error) {
+                if (!(error instanceof ErrorDeCampo)) throw error;
+                errores.push({ fila, mensaje: error.message });
+            }
+        });
+        if (errores.length) {
+            errores.sort((x, y) => (x.fila ?? 0) - (y.fila ?? 0));
+            const primero = errores[0];
+            const error = new ErrorDeRegla(
+                `${primero.fila ? `Fila ${primero.fila}: ` : ''}${primero.mensaje}${errores.length > 1 ? ` (y ${errores.length - 1} más)` : ''}`,
+                null, 'importacion');
+            error.errores = errores;
+            throw error;
+        }
+
+        const antes = this._pares();
+        const jaulasAntes = this.evento.jaulasDisponibles;
+        const cuerdasAntes = new Set(this.registros.map(g => g.claveCuerda));
+        this.registros.push(...nuevas);
+        for (const g of nuevas) this._asegurarCuerda(g.cuerda);
+        const mayor = nuevas.reduce((m, g) => Math.max(m, g.jaula), 0);
+        if (mayor > this.evento.jaulasDisponibles) this.evento = { ...this.evento, jaulasDisponibles: Math.min(999, mayor) };
+        const despues = this._pares();
+        const cuerdasNuevas = new Set(nuevas.map(g => g.claveCuerda).filter(c => !cuerdasAntes.has(c))).size;
+        const partes = [
+            `${pluralizar(nuevas.length, 'ave')} de ${pluralizar(new Set(nuevas.map(g => g.claveCuerda)).size, 'cuerda')}${nombreArchivo ? ` desde ${nombreArchivo}` : ''}.`,
+            `La cartelera pasa de ${pluralizar(antes.pares.length, 'pelea')} a ${despues.pares.length}.`,
+        ];
+        if (this.evento.jaulasDisponibles !== jaulasAntes) partes.push(`Jaulas disponibles: ${jaulasAntes} a ${this.evento.jaulasDisponibles}.`);
+        this.movimientos.registrar({
+            tipo: 'datos',
+            titulo: 'Aves importadas',
+            detalle: partes.join(' '),
+            peleas: [antes.pares.length, despues.pares.length],
+            sinRival: [antes.sinRival.length, despues.sinRival.length],
+        }, this.reloj());
+        this._cambio('datos');
+        return { importadas: nuevas.length, cuerdas: cuerdasNuevas, peleas: [antes.pares.length, despues.pares.length] };
     }
 
     /** Reemplaza todo por el contenido de una copia. Si algo no es válido no cambia nada. */

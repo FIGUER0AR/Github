@@ -35,7 +35,10 @@ export function crearAvisos() {
             h('button', { type: 'button', class: 'aviso-cerrar', 'aria-label': 'Cerrar aviso', onclick: () => quitar(aviso) }, icono('cerrar', { tam: 14 })),
         );
         caja.appendChild(aviso);
-        while (caja.children.length > 3) quitar(caja.firstElementChild);
+        // como máximo tres a la vista: los más viejos salen (los que ya están saliendo no cuentan,
+        // porque siguen en el DOM hasta que termina su animación)
+        const vigentes = [...caja.children].filter((e) => !e.classList.contains('sale'));
+        vigentes.slice(0, Math.max(0, vigentes.length - 3)).forEach(quitar);
         if (ms > 0) setTimeout(() => quitar(aviso), ms);
         return aviso;
     }

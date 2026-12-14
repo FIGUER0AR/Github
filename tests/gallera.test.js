@@ -148,18 +148,20 @@ test('emparejamientoMaximo: coincide con la búsqueda exhaustiva en grafos aleat
             }
         }
 
-        const pareja = emparejamientoMaximo(vecinos);
-
-        let enParejas = 0;
-        pareja.forEach((j, i) => {
-            if (j === -1) return;
-            assert.equal(pareja[j], i, `caso ${caso}: pareja no simétrica`);
-            assert.ok(arista[i][j], `caso ${caso}: pareja sin arista`);
-            enParejas++;
-        });
-
         const maximo = maximoExhaustivo(n, (i, j) => arista[i][j]);
-        assert.equal(enParejas / 2, maximo, `caso ${caso}`);
+        // Con o sin preferencia por unas parejas (igual peso), siempre el máximo de parejas.
+        const marca = Array.from({ length: n }, () => Math.floor(azar() * 3));
+        for (const opciones of [undefined, { preferida: (i, j) => marca[i] === marca[j] }]) {
+            const pareja = emparejamientoMaximo(vecinos, opciones);
+            let enParejas = 0;
+            pareja.forEach((j, i) => {
+                if (j === -1) return;
+                assert.equal(pareja[j], i, `caso ${caso}: pareja no simétrica`);
+                assert.ok(arista[i][j], `caso ${caso}: pareja sin arista`);
+                enParejas++;
+            });
+            assert.equal(enParejas / 2, maximo, `caso ${caso}${opciones ? ' con preferencia' : ''}`);
+        }
         if (parejasVoraz(vecinos) < maximo) casosQueExigenMejorar++;
     }
 

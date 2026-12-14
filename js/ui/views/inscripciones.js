@@ -9,6 +9,7 @@ import { crearPestanas } from '../componentes/pestanas.js';
 import { crearFormulario } from '../componentes/formulario-ave.js';
 import { analizarSinRival } from '../../services/Estadisticas.js';
 import { formatearPeso, normalizarClave, pluralizar } from '../../utils/Formatter.js';
+import { importarAvesCSV } from './reportes.js';
 
 const ORDENES = {
     jaula: (a, b) => a.jaula - b.jaula,
@@ -24,7 +25,19 @@ const PESTANAS = [
 ];
 const MOTIVOS = ['Peso fuera de rango', 'Lesión', 'Enfermedad', 'Sin vacunas', 'No se presentó'];
 
-const textoDe = (a) => normalizarClave(`${a.cuerda} ${a.ciudad} ${a.color} ${a.tipo} frente ${a.frente} jaula ${a.jaula} j${a.jaula} ${a.jaula}`);
+/** Tipo y color; si el ave trae placa o marca, van en la segunda línea y el color sube a la primera. */
+function celdaAve(a) {
+    const partes = [a.placa && `Placa ${a.placa}`, a.marca && `Marca ${a.marca}`].filter(Boolean);
+    if (partes.length === 0) {
+        return h('div', { class: 'c-ave', role: 'cell' }, h('span', { class: 'c-linea' }, a.tipo), h('span', { class: 'c-sub' }, a.color));
+    }
+    // placa y marca nunca se parten: si no caben juntas, la marca baja a otra línea
+    const sub = partes.flatMap((t, i) => [i > 0 && ' · ', h('span', { class: 'sin-corte' }, t)]);
+    return h('div', { class: 'c-ave', role: 'cell' },
+        h('span', { class: 'c-linea' }, `${a.tipo} · ${a.color}`), h('span', { class: 'c-sub c-ident' }, sub));
+}
+
+const textoDe = (a) => normalizarClave(`${a.cuerda} ${a.ciudad} ${a.color} ${a.tipo} frente ${a.frente} jaula ${a.jaula} j${a.jaula} ${a.jaula}${a.placa ? ` placa ${a.placa}` : ''}`);
 
 /**
  * Inscripciones: ¿qué aves hay y qué falta por registrar?
@@ -47,14 +60,18 @@ export function crearInscripciones({ g, router, avisos, ui, params }) {
     const texto = encabezado.querySelector('.vista-texto');
     const botonNueva = boton('Inscribir ave', { variante: 'primario', icono: 'mas', onclick: () => abrirFormulario() });
     botonNueva.classList.add('solo-compacto');
-    encabezado.appendChild(h('div', { class: 'vista-acciones' }, botonNueva));
+    const importar = importarAvesCSV({ g, avisos });
+    const botonImportar = boton('Importar CSV', {
+        icono: 'subir',
+        onclick: () => (g.inscripcionAbierta ? importar.abrir() : avisos.info('La inscripción está cerrada. Reábrela para importar aves.')), title: 'Inscribir varias aves desde un archivo CSV (una fila por ave)' });
+    encabezado.appendChild(h('div', { class: 'vista-acciones' }, botonImportar, botonNueva, importar.entrada));
 
     const pestanas = crearPestanas({
         items: PESTANAS, activa: estado.pestana, etiqueta: 'Filtrar por tipo de ave', panelId: 'tabla-aves',
         alCambiar: (clave) => { estado.pestana = clave; estado.limite = 100; pintarTabla(); },
     });
     const buscar = h('input', {
-        type: 'search', placeholder: 'Buscar cuerda, ciudad, color o jaula', value: estado.texto, autocomplete: 'off',
+        type: 'search', placeholder: 'Buscar cuerda, placa o jaula', value: estado.texto, autocomplete: 'off',
         'aria-label': 'Buscar aves por cuerda, ciudad, color o número de jaula',
         oninput: retrasar(() => { estado.texto = buscar.value; estado.limite = 100; pintarTabla(); }, 120),
     });
@@ -96,7 +113,7 @@ export function crearInscripciones({ g, router, avisos, ui, params }) {
             orden.set(p.a, p.orden); orden.set(p.b, p.orden);
             rival.set(p.a, p.b); rival.set(p.b, p.a);
         }
-        const motivo = new Map(analizarSinRival(g.casado, g.aptas()).detalle.map((d) => [d.ave, d.codigo]));
+        const motivo = new Map(analizarSinRival(g.casado, g.aptas(), g.opcionesCasado(), { reacomodo: false }).detalle.map((d) => [d.ave, d.codigo]));
         return { orden, rival, motivo };
     }
 
@@ -132,7 +149,7 @@ export function crearInscripciones({ g, router, avisos, ui, params }) {
             h('div', { class: 'c-jaula', role: 'cell' }, h('span', { class: 'sr-solo' }, 'Jaula '), String(a.jaula)),
             h('div', { class: 'c-cuerda', role: 'cell' }, punto(slotDe(a.cuerda)),
                 h('div', {}, h('span', { class: 'c-linea' }, a.cuerda), h('span', { class: 'c-sub' }, `Frente ${a.frente} · ${a.ciudad}`))),
-            h('div', { class: 'c-ave', role: 'cell' }, h('span', { class: 'c-linea' }, a.tipo), h('span', { class: 'c-sub' }, a.color)),
+            celdaAve(a),
             h('div', { class: 'c-peso', role: 'cell' }, h('span', { class: 'c-linea' }, formatearPeso(a.pesoTotalOnzas)), h('span', { class: 'c-sub' }, `${a.pesoTotalOnzas} oz`)),
             h('div', { class: 'c-estado', role: 'cell' }, pastillaEstado(a, ctx),
                 sub && h('span', { class: 'c-sub', title: sub }, sub)),

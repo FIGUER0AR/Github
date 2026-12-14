@@ -89,7 +89,7 @@ export function crearResumen({ g, router, avisos }) {
         const casado = g.casado;
         const aptas = g.aptas();
         const resumen = resumenGeneral(g.registros, casado, g.jaulasTotales());
-        const { porCodigo, detalle: sinRival } = analizarSinRival(casado, aptas);
+        const { porCodigo, detalle: sinRival } = analizarSinRival(casado, aptas, g.opcionesCasado(), { reacomodo: false });
         const hayAves = g.registros.length > 0;
 
         el.classList.toggle('sin-datos', !hayAves);

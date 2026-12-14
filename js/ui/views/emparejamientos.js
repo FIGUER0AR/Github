@@ -102,7 +102,7 @@ export function crearEmparejamientos({ g, router, avisos }) {
         const abierta = g.inscripcionAbierta;
         const peleas = casado.peleas;
         const aptas = g.aptas();
-        const { detalle } = analizarSinRival(casado, aptas);
+        const { detalle } = analizarSinRival(casado, aptas, g.opcionesCasado());
 
         frase.textContent = peleas.length === 0
             ? 'Todavía no hay peleas casadas.'

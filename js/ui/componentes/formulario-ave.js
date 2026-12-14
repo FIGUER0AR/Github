@@ -8,6 +8,7 @@ import { alerta, boton, puntosFrente } from './comunes.js';
 
 const COLORES_COMUNES = ['Giro', 'Colorado', 'Canelo', 'Pinto', 'Negro', 'Blanco', 'Cenizo', 'Jabao', 'Pava'];
 const CAMPOS = ['cuerda', 'frente', 'ciudad', 'color', 'libras', 'onzas', 'jaula', 'tipo'];
+const OPCIONALES = ['placa', 'anillo', 'marca']; // identificación de la planilla del club
 
 const unicos = (lista) => {
     const vistos = new Map();
@@ -24,7 +25,7 @@ const unicos = (lista) => {
  */
 export function crearFormulario({ g, avisos }, { ave = null, alTerminar = () => {}, alCancelar = null } = {}) {
     const editando = Boolean(ave);
-    const inicial = ave ? ave.datos() : { cuerda: '', frente: '', ciudad: '', color: '', libras: '', onzas: '', jaula: '', tipo: 'Gallo' };
+    const inicial = ave ? ave.datos() : { cuerda: '', frente: '', ciudad: '', color: '', libras: '', onzas: '', jaula: '', tipo: 'Gallo', placa: '', anillo: '', marca: '' };
     const idListas = nuevoId('listas');
 
     const entradas = {};
@@ -52,6 +53,14 @@ export function crearFormulario({ g, avisos }, { ave = null, alTerminar = () => 
     const pistaJaula = h('li', { class: 'pista' });
     const pistaFrente = h('li', { class: 'pista' });
 
+    // Placa, anillo y marca: opcionales, plegados para no alargar la inscripción.
+    const identificacion = h('details', { class: 'identificacion', open: OPCIONALES.some((c) => inicial[c]) },
+        h('summary', {}, 'Placa, anillo y marca (opcional)'),
+        h('div', { class: 'campos' },
+            campo('placa', 'Placa', { maxlength: 20 }),
+            campo('anillo', 'Anillo', { maxlength: 20 }),
+            campo('marca', 'Marca', { maxlength: 20, inputmode: 'numeric' })));
+
     const botonSiguiente = h('button', { type: 'button', class: 'boton texto pequeno', onclick: () => {
         entradas.jaula.value = String(siguienteJaulaLibre(g.registros));
         revisar();
@@ -69,6 +78,7 @@ export function crearFormulario({ g, avisos }, { ave = null, alTerminar = () => 
             tipo,
             campo('libras', 'Libras', { type: 'number', min: 0, step: 1, inputmode: 'numeric', required: true }),
             campo('onzas', 'Onzas (0 a 15)', { type: 'number', min: 0, max: 15, step: 1, inputmode: 'numeric', required: true })),
+        identificacion,
         h('ul', { class: 'revision', 'aria-label': 'Revisión de lo escrito', 'aria-live': 'polite' }, pistaPeso, pistaJaula, pistaFrente),
         botonSiguiente,
         h('div', { class: 'form-acciones' },
@@ -93,6 +103,9 @@ export function crearFormulario({ g, avisos }, { ave = null, alTerminar = () => 
             onzas: numero(entradas.onzas),
             jaula: numero(entradas.jaula),
             tipo: tipoSeleccionado(),
+            placa: entradas.placa.value.trim(),
+            anillo: entradas.anillo.value.trim(),
+            marca: entradas.marca.value.trim(),
         };
     }
 
@@ -142,7 +155,7 @@ export function crearFormulario({ g, avisos }, { ave = null, alTerminar = () => 
 
     function limpiarErrores() {
         alertas.replaceChildren();
-        for (const nombre of CAMPOS) {
+        for (const nombre of [...CAMPOS, ...OPCIONALES]) {
             entradas[nombre]?.removeAttribute('aria-invalid');
             entradas[nombre]?.removeAttribute('aria-describedby');
         }
@@ -155,6 +168,7 @@ export function crearFormulario({ g, avisos }, { ave = null, alTerminar = () => 
         const marcados = (campos ?? []).filter((c) => entradas[c]);
         // el error de frente lleno también señala la cuerda; el de peso, las onzas
         if (marcados.includes('frente') && entradas.cuerda) marcados.push('cuerda');
+        if (marcados.some((c) => OPCIONALES.includes(c))) identificacion.open = true;
         for (const c of marcados) {
             entradas[c].setAttribute('aria-invalid', 'true');
             entradas[c].setAttribute('aria-describedby', id);
@@ -202,6 +216,7 @@ export function crearFormulario({ g, avisos }, { ave = null, alTerminar = () => 
         entradas.color.value = '';
         entradas.libras.value = '';
         entradas.onzas.value = '';
+        for (const c of OPCIONALES) entradas[c].value = '';
         entradas.jaula.value = String(siguienteJaulaLibre(g.registros));
         actualizarListas();
         revisar();
