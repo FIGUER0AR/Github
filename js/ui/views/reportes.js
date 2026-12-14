@@ -1,6 +1,6 @@
 import { descargar, h } from '../dom.js';
 import { icono } from '../iconos.js';
-import { confirmar } from '../dialogo.js';
+import { abrirDialogo, confirmar } from '../dialogo.js';
 import { MOTIVOS_SIN_RIVAL } from '../etiquetas.js';
 import { boton, cabecera, panel } from '../componentes/comunes.js';
 import { csvAves, csvCartelera } from '../../services/Exportar.js';
@@ -19,6 +19,57 @@ export function leerArchivoJSON(archivo) {
         };
         lector.onerror = () => rechazar(new Error('No se pudo leer el archivo.'));
         lector.readAsText(archivo);
+    });
+}
+
+/** Lee un archivo de texto (CSV) elegido por la persona. */
+export function leerArchivoTexto(archivo) {
+    return new Promise((resolver, rechazar) => {
+        const lector = new FileReader();
+        lector.onload = () => resolver(String(lector.result));
+        lector.onerror = () => rechazar(new Error('No se pudo leer el archivo.'));
+        lector.readAsText(archivo, 'utf-8');
+    });
+}
+
+const MAX_ERRORES_VISIBLES = 40;
+
+/**
+ * Botón y diálogo para inscribir aves desde un CSV (una fila por ave). Se agregan a las que ya hay; si una sola
+ * fila tiene un problema no se importa nada y el diálogo lista cada fila con su motivo, para corregir el archivo.
+ */
+export function importarAvesCSV({ g, avisos }) {
+    const entrada = h('input', { type: 'file', accept: '.csv,text/csv,text/plain', hidden: true, 'aria-label': 'Elegir archivo CSV de aves' });
+    entrada.addEventListener('change', async () => {
+        const archivo = entrada.files?.[0];
+        entrada.value = '';
+        if (!archivo) return;
+        try {
+            const texto = await leerArchivoTexto(archivo);
+            const r = g.importarAves(texto, { nombreArchivo: archivo.name });
+            const [antes, despues] = r.peleas;
+            avisos.ok(`${pluralizar(r.importadas, 'ave importada', 'aves importadas')}${r.cuerdas ? ` (${pluralizar(r.cuerdas, 'cuerda nueva', 'cuerdas nuevas')})` : ''}. La cartelera pasa de ${antes} a ${pluralizar(despues, 'pelea')}.`);
+        } catch (e) {
+            if (e?.codigo === 'importacion' && Array.isArray(e.errores)) { dialogoErroresImportacion(archivo.name, e.errores); return; }
+            avisos.error(e.message);
+        }
+    });
+    return { entrada, abrir: () => entrada.click() };
+}
+
+function dialogoErroresImportacion(nombre, errores) {
+    const visibles = errores.slice(0, MAX_ERRORES_VISIBLES);
+    const resto = errores.length - visibles.length;
+    return abrirDialogo({
+        titulo: 'No se importó ninguna ave',
+        descripcion: `${nombre} tiene ${pluralizar(errores.length, 'problema', 'problemas')}. Corrige el archivo y vuelve a importarlo: o entran todas las aves o ninguna.`,
+        cuerpo: [
+            h('ul', { class: 'errores-importacion' }, visibles.map(({ fila, mensaje }) => h('li', {},
+                h('b', {}, fila ? `Fila ${fila}` : 'Archivo'), h('span', {}, mensaje)))),
+            resto > 0 && h('p', { class: 'dialogo-nota' }, `Y ${pluralizar(resto, 'problema más', 'problemas más')}.`),
+        ],
+        acciones: [{ etiqueta: 'Entendido', variante: 'primario', valor: true }],
+        ancho: 560,
     });
 }
 
@@ -68,8 +119,13 @@ export function construirHoja(g) {
     const oficial = !g.inscripcionAbierta;
 
     const dato = (titulo, valor) => [h('dt', {}, titulo), h('dd', {}, valor)];
+    const identificacion = (ave) => {
+        const partes = [ave.placa && `Placa ${ave.placa}`, ave.marca && `Marca ${ave.marca}`].filter(Boolean);
+        return partes.length > 0 && h('span', { class: 'hoja-placa' }, partes.flatMap((t, i) => [i > 0 && ' · ', h('span', { class: 'sin-corte' }, t)]));
+    };
     const lado = (ave) => [
-        h('td', {}, ave.cuerda), h('td', { class: 'n' }, String(ave.frente)), h('td', { class: 'n' }, String(ave.jaula)), h('td', { class: 'n' }, formatearPeso(ave.pesoTotalOnzas)),
+        h('td', {}, ave.cuerda, identificacion(ave)),
+        h('td', { class: 'n' }, String(ave.frente)), h('td', { class: 'n' }, String(ave.jaula)), h('td', { class: 'n' }, formatearPeso(ave.pesoTotalOnzas)),
     ];
 
     return h('article', { class: 'hoja', 'aria-label': 'Vista previa del reporte de la cartelera' },
@@ -86,7 +142,7 @@ export function construirHoja(g) {
             dato('Fecha', formatearFechaLarga(fechaISOaTs(e.fecha))),
             dato('Lugar', e.lugar || 'Sin indicar'),
             dato('Autorización', e.autorizacion || 'Sin número (práctica)'),
-            dato('Peso', `Tolerancia de ${TOLERANCIA_ONZAS} oz; hasta ${ACUERDO_MAX_ONZAS} oz por acuerdo`),
+            dato('Peso', `Tolerancia de ${TOLERANCIA_ONZAS} oz; hasta ${ACUERDO_MAX_ONZAS} oz por acuerdo${e.acuerdoEntreTipos ? ' (también pollo con gallo)' : ''}`),
             dato('Turnos', e.modoOrden === 'boleo' ? 'Sorteados (boleo)' : 'Por peso, de menor a mayor'),
             dato('Aves aptas', String(resumen.aptas)),
             dato('Peleas', `${casado.peleas.length} (${d.iguales} igual peso, ${d.unaOnza} dif. 1 oz, ${d.acuerdo} por acuerdo)`)),
@@ -100,7 +156,7 @@ export function construirHoja(g) {
                     h('th', { scope: 'col' }, 'Cuerda'), h('th', { class: 'n', scope: 'col' }, 'Fr.'), h('th', { class: 'n', scope: 'col' }, 'Jaula'), h('th', { class: 'n', scope: 'col' }, 'Peso'),
                     h('th', { scope: 'col' }, 'Dif.'))),
                 h('tbody', {}, casado.peleas.map((p) => h('tr', {},
-                    h('td', { class: 'n orden' }, String(p.orden)), h('td', {}, p.a.tipo),
+                    h('td', { class: 'n orden' }, String(p.orden)), h('td', {}, p.a.tipo === p.b.tipo ? p.a.tipo : `${p.a.tipo} / ${p.b.tipo}`),
                     ...lado(p.a), ...lado(p.b),
                     h('td', {}, formatearDiferencia(p.diferencia).replace('dif. ', ''), p.porAcuerdo ? ' (acuerdo)' : ''))))),
         detalle.length > 0 && h('h3', { class: 'hoja-subtitulo' }, `Aves sin rival (${detalle.length})`),

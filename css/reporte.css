@@ -32,6 +32,7 @@
 .hoja-tabla .n { text-align: right; }
 .hoja-tabla .orden { font-weight: 700; }
 .hoja-tabla tr { break-inside: avoid; }
+.hoja-placa { display: block; font-size: 11px; color: var(--tinta-suave); }
 .hoja-pie { margin-top: 36px; }
 .hoja-firmas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
 .hoja-firma { padding-top: 36px; border-top: 1px solid var(--tinta); color: var(--tinta-suave); }

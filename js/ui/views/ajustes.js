@@ -3,7 +3,7 @@ import { icono } from '../iconos.js';
 import { confirmar } from '../dialogo.js';
 import { ORIGEN, REGLAS } from '../etiquetas.js';
 import { alerta, boton, cabecera } from '../componentes/comunes.js';
-import { descargarCopia, importarCopia } from './reportes.js';
+import { descargarCopia, importarAvesCSV, importarCopia } from './reportes.js';
 import { ErrorDeCampo } from '../../models/Errores.js';
 import { pluralizar } from '../../utils/Formatter.js';
 
@@ -37,6 +37,7 @@ export function crearAjustes({ g, avisos }) {
         campos.lugar.value = e.lugar;
         campos.autorizacion.value = e.autorizacion;
         campos.jaulasDisponibles.value = String(e.jaulasDisponibles);
+        entreTipos.checked = e.acuerdoEntreTipos === true;
     }
 
     function guardarEvento(ev) {
@@ -83,15 +84,46 @@ export function crearAjustes({ g, avisos }) {
     campos.nombre.closest('.campo').classList.add('ancho');
 
     // ------------------------------------------------------------ reglas
+    const idEntreTipos = nuevoId('ajuste-entre-tipos');
+    const entreTipos = h('input', {
+        id: idEntreTipos, type: 'checkbox', role: 'switch', class: 'interruptor', 'aria-describedby': `${idEntreTipos}-ayuda`,
+        onchange: async () => {
+            const activar = entreTipos.checked;
+            const mixtos = g.acuerdos.filter((a) => {
+                const x = g.registros.find((r) => r.id === a.a); const y = g.registros.find((r) => r.id === a.b);
+                return x && y && x.tipo !== y.tipo;
+            }).length;
+            if (!activar && mixtos > 0) {
+                const ok = await confirmar({
+                    titulo: 'Dejar de cruzar pollo con gallo',
+                    mensaje: `Se anularán ${pluralizar(mixtos, 'cruce por acuerdo', 'cruces por acuerdo')} entre pollo y gallo, y esas aves vuelven al casado normal.`,
+                    confirmar: 'Anular y desactivar',
+                    peligro: true,
+                });
+                if (!ok) { entreTipos.checked = true; return; }
+            }
+            g.configurarEvento({ acuerdoEntreTipos: activar });
+            avisos.ok(activar ? 'Se permite cruzar pollo con gallo por acuerdo.' : 'Ya no se cruza pollo con gallo por acuerdo.');
+        },
+    });
+    const opcionEntreTipos = h('div', { class: 'regla regla-opcion' },
+        h('div', { class: 'regla-opcion-texto' },
+            h('label', { class: 'regla-titulo', for: idEntreTipos }, 'Cruzar pollo con gallo por acuerdo',
+                h('span', { class: 'origen club', title: ORIGEN.club.ayuda }, ORIGEN.club.etiqueta)),
+            h('p', { class: 'regla-texto', id: `${idEntreTipos}-ayuda` },
+                'Apagado por defecto. Si el club lo admite, un pollo sin rival puede cruzarse con un gallo hasta 2 onzas de diferencia, con el acuerdo de ambos representantes. El casado automático sigue siendo del mismo tipo.')),
+        entreTipos);
+
     const panelReglas = h('section', { class: 'panel ajuste', 'aria-label': 'Reglas del casado' },
         h('div', { class: 'ajuste-info' }, h('h2', {}, 'Reglas del casado'),
             h('p', {}, 'Así se decide quién pelea con quién. Las marcadas como regla del club hay que confirmarlas con el club antes de un evento real.')),
         h('div', { class: 'ajuste-cuerpo' }, h('div', { class: 'reglas' }, REGLAS.map((r) => h('div', { class: 'regla' },
             h('p', { class: 'regla-titulo' }, r.titulo, h('span', { class: `origen ${r.origen}`, title: ORIGEN[r.origen].ayuda }, ORIGEN[r.origen].etiqueta)),
-            h('p', { class: 'regla-texto' }, r.texto))))));
+            h('p', { class: 'regla-texto' }, r.texto))), opcionEntreTipos)));
 
     // ------------------------------------------------------------ datos
     const importar = importarCopia({ g, avisos });
+    const importarCSV = importarAvesCSV({ g, avisos });
     const accion = (titulo, texto, etiqueta, iconoNombre, onclick, variante = 'pequeno') => h('div', { class: 'accion-dato' },
         h('div', {}, h('b', {}, titulo), h('p', {}, texto)),
         boton(etiqueta, { icono: iconoNombre, onclick, variante }));
@@ -129,8 +161,9 @@ export function crearAjustes({ g, avisos }) {
         h('div', { class: 'ajuste-cuerpo' }, h('div', { class: 'acciones-datos' },
             accion('Datos de ejemplo', 'Aves inventadas de 8 cuerdas, con casos de aves sin rival para practicar.', 'Cargar ejemplo', 'datos', cargarEjemplo),
             accion('Copia de seguridad', 'Descarga un archivo JSON con todo el panel.', 'Descargar copia', 'descargar', () => descargarCopia(g)),
+            accion('Importar aves (CSV)', 'Agrega aves desde una hoja de cálculo: una fila por ave con Cuerda, Frente, Ciudad, Color, Peso (3-10), Jaula y Tipo. Placa, Anillo y Marca son opcionales.', 'Elegir CSV', 'subir', importarCSV.abrir),
             accion('Importar copia', 'Reemplaza los datos actuales por los de un archivo de copia.', 'Elegir archivo', 'subir', importar.abrir)),
-            importar.entrada));
+            importar.entrada, importarCSV.entrada));
 
     const panelPeligro = h('section', { class: 'panel ajuste zona-peligro', 'aria-label': 'Reiniciar el panel' },
         h('div', { class: 'ajuste-info' }, h('h2', {}, 'Reiniciar'),
@@ -143,7 +176,10 @@ export function crearAjustes({ g, avisos }) {
     const el = h('div', { class: 'vista vista-ajustes' }, encabezado, h('div', { class: 'ajustes' }, panelEvento, panelReglas, panelDatos, panelPeligro));
     return {
         el,
-        refrescar(cambio) { if (cambio.tipo === 'datos') rellenar(); },
+        refrescar(cambio) {
+            if (cambio.tipo === 'datos') rellenar();
+            else entreTipos.checked = g.evento.acuerdoEntreTipos === true;
+        },
         destruir() { clearTimeout(temporizador); },
     };
 }

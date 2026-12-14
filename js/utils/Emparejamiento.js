@@ -3,22 +3,32 @@
  * "blossom"). Sirve para casar el mayor número posible de peleas: un casado voraz
  * (cada ave con la primera rival libre) puede dejar sin rival aves que sí podían pelear.
  *
+ * El resultado tiene siempre el máximo de parejas. `preferida(i, j)` solo decide el punto de
+ * partida: primero se forman las parejas preferidas (en el casado, las de igual peso, como pide el
+ * Acuerdo 009 de 2005, art. 4 num. 1.4) y después el resto. Los caminos de aumento pueden deshacer
+ * alguna, así que la preferencia orienta el resultado pero no lo garantiza.
+ *
  * @param {number[][]} vecinos  vecinos[i] = índices de las aves que pueden pelear con la i
+ * @param {{ preferida?: (i:number, j:number) => boolean }} [opciones]
  * @returns {number[]}          pareja[i] = índice de su rival, o -1 si queda sin rival
  */
-export function emparejamientoMaximo(vecinos) {
+export function emparejamientoMaximo(vecinos, { preferida = null } = {}) {
     const n = vecinos.length;
     const pareja = new Array(n).fill(-1);
     const padre = new Array(n).fill(-1);
     const base = new Array(n).fill(0);
 
-    // 1) Punto de partida: cada ave con su primera rival libre (la de menor índice).
-    for (let i = 0; i < n; i++) {
-        if (pareja[i] !== -1) continue;
-        const j = vecinos[i].find(v => pareja[v] === -1);
-        if (j !== undefined) {
-            pareja[i] = j;
-            pareja[j] = i;
+    // 1) Punto de partida: cada ave con su primera rival libre (la de menor índice),
+    //    primero entre las parejas preferidas y luego entre todas.
+    const pasadas = preferida ? [preferida, null] : [null];
+    for (const filtro of pasadas) {
+        for (let i = 0; i < n; i++) {
+            if (pareja[i] !== -1) continue;
+            const j = vecinos[i].find(v => pareja[v] === -1 && (!filtro || filtro(i, v)));
+            if (j !== undefined) {
+                pareja[i] = j;
+                pareja[j] = i;
+            }
         }
     }
 

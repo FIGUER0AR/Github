@@ -6,6 +6,8 @@
  *    peso, 1 oz, 2 oz). El Acuerdo no fija un tope: el de 2 oz del cruce por acuerdo es de este panel.
  *  - Mismo tipo, cuerdas distintas, máximo de aves por frente y jaula única: reglas del club /
  *    del derby (el Acuerdo no las define); confirmarlas con el club antes de usarlas en un evento.
+ *  - Cruce de pollo con gallo por acuerdo: no está en el Acuerdo. En una cartelera real de un evento
+ *    anterior hubo una pelea así; el panel lo permite solo si el evento lo activa (Ajustes).
  */
 export const TOLERANCIA_ONZAS = 1;      // diferencia máxima de peso entre dos rivales
 export const ACUERDO_MAX_ONZAS = 2;     // hasta aquí se puede cruzar si los representantes lo conciertan
@@ -30,9 +32,10 @@ export function sePuedenCasar(a, b) {
 }
 
 // Con el acuerdo de los representantes se acepta una diferencia mayor (hasta ACUERDO_MAX_ONZAS).
-export function sePuedenCasarPorAcuerdo(a, b) {
+// `entreTipos`: el evento permite cruzar pollo con gallo por acuerdo (desactivado por defecto).
+export function sePuedenCasarPorAcuerdo(a, b, { entreTipos = false } = {}) {
     return a !== b &&
-        a.tipo === b.tipo &&
+        (entreTipos || a.tipo === b.tipo) &&
         !mismaCuerda(a, b) &&
         diferenciaOnzas(a, b) <= ACUERDO_MAX_ONZAS;
 }

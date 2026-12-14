@@ -13,9 +13,10 @@ import {
  * @param {{a:string,b:string}[]} opciones.acuerdos  cruces concertados (ids); se respetan primero
  * @param {'peso'|'boleo'} opciones.modoOrden        'peso': de la más liviana a la más pesada; 'boleo': sorteo
  * @param {number}  opciones.semilla     semilla del sorteo (mismo resultado en pantalla y en el reporte)
+ * @param {boolean} opciones.entreTipos  el evento permite cruzar pollo con gallo por acuerdo
  * @returns {{ pares: {a,b,orden,diferencia,porAcuerdo}[], sinRival: Gallo[], invalidos: object[] }}
  */
-export function calcularCasado(aves, { acuerdos = [], modoOrden = 'peso', semilla = 1 } = {}) {
+export function calcularCasado(aves, { acuerdos = [], modoOrden = 'peso', semilla = 1, entreTipos = false } = {}) {
     // De menor a mayor peso (a igual peso se respeta el orden de registro).
     const ordenadas = [...aves].sort((a, b) => a.pesoTotalOnzas - b.pesoTotalOnzas);
     const posicion = new Map(ordenadas.map((g, i) => [g, i]));
@@ -29,7 +30,7 @@ export function calcularCasado(aves, { acuerdos = [], modoOrden = 'peso', semill
     for (const acuerdo of acuerdos) {
         const a = porId.get(acuerdo.a);
         const b = porId.get(acuerdo.b);
-        if (!a || !b || usadas.has(a) || usadas.has(b) || !sePuedenCasarPorAcuerdo(a, b)) {
+        if (!a || !b || usadas.has(a) || usadas.has(b) || !sePuedenCasarPorAcuerdo(a, b, { entreTipos })) {
             invalidos.push(acuerdo);
             continue;
         }
@@ -55,7 +56,10 @@ export function calcularCasado(aves, { acuerdos = [], modoOrden = 'peso', semill
         }
     }
 
-    const pareja = emparejamientoMaximo(vecinos);
+    // Se parte de las parejas de igual peso (Acuerdo 009, art. 4 num. 1.4: igual peso, luego 1 oz).
+    const pareja = emparejamientoMaximo(vecinos, {
+        preferida: (i, j) => libres[i].pesoTotalOnzas === libres[j].pesoTotalOnzas,
+    });
     const automaticas = [];
     const sinRival = [];
     libres.forEach((g1, i) => {
@@ -88,7 +92,7 @@ export function calcularCasado(aves, { acuerdos = [], modoOrden = 'peso', semill
  *           'peso'         hay rivales de su tipo y otra cuerda, pero a más de 1 oz
  *           'impar'        tiene rivales a ±1 oz, pero todos quedaron casados con otras aves
  */
-export function explicarSinRival(ave, aptas, sinRival) {
+export function explicarSinRival(ave, aptas, sinRival, { casado = null, opciones = {} } = {}) {
     const otras = aptas.filter(o => o !== ave && o.tipo === ave.tipo);
     const rivales = otras.filter(o => !mismaCuerda(o, ave));
     const cercano = (lista) => lista
@@ -97,7 +101,11 @@ export function explicarSinRival(ave, aptas, sinRival) {
     const masCercanas = cercano(rivales);
     const masCercana = masCercanas[0] ?? null;
     const dentro = masCercanas.filter(c => c.diferencia <= TOLERANCIA_ONZAS);
-    const candidatasAcuerdo = cercano(sinRival.filter(o => o !== ave && sePuedenCasarPorAcuerdo(ave, o)));
+    // Con el casado a mano se buscan también cruces que reacomodan la cartelera sin perder peleas.
+    const candidatasAcuerdo = casado
+        ? candidatasDeAcuerdo(ave, aptas, casado, opciones)
+        : cercano(sinRival.filter(o => o !== ave && sePuedenCasarPorAcuerdo(ave, o, opciones)))
+            .map(c => ({ ...c, directa: true, cambios: 0, mismoTipo: c.ave.tipo === ave.tipo }));
 
     let codigo;
     let texto;
@@ -113,7 +121,7 @@ export function explicarSinRival(ave, aptas, sinRival) {
         const propiasCerca = otras.some(o => mismaCuerda(o, ave) && diferenciaOnzas(o, ave) <= TOLERANCIA_ONZAS);
         texto = propiasCerca
             ? `Las aves a ±${TOLERANCIA_ONZAS} oz de su peso son de su propia cuerda, y una cuerda no cruza sus aves entre sí.`
-            : `Ninguna ${ave.tipo.toLowerCase()} de otra cuerda está a ±${TOLERANCIA_ONZAS} oz de su peso.`;
+            : `Ningún ${ave.tipo.toLowerCase()} de otra cuerda está a ±${TOLERANCIA_ONZAS} oz de su peso.`;
     } else {
         codigo = 'impar';
         texto = dentro.length === 1
@@ -121,6 +129,43 @@ export function explicarSinRival(ave, aptas, sinRival) {
             : `Tiene ${dentro.length} rivales posibles a ±1 oz, pero todos quedaron casados con otras aves.`;
     }
     return { codigo, texto, masCercana, candidatasAcuerdo, limiteAcuerdo: ACUERDO_MAX_ONZAS };
+}
+
+/**
+ * Con quién puede cruzarse por acuerdo un ave sin rival sin que la cartelera pierda peleas.
+ *  - Otra ave sin rival: el cruce suma una pelea y no mueve ninguna otra (`directa`).
+ *  - Un ave que ya tiene pelea: solo si, fijado el cruce, el casado automático vuelve a casar a
+ *    todas las demás; es decir, la cartelera gana una pelea. `cambios` cuenta las peleas que se
+ *    deshacen para reacomodarse.
+ * Es lo que hicieron a mano los organizadores en una cartelera real de un evento anterior: movieron
+ * peleas para dejar sin rival a dos pollos que sí podían cruzarse a 2 oz.
+ *
+ * @param {Gallo} ave        un ave sin rival
+ * @param {Gallo[]} aptas
+ * @param {{peleas?:object[], pares?:object[], sinRival:Gallo[]}} casado  el casado actual
+ * @param {object} opciones  las mismas de calcularCasado (acuerdos, entreTipos...)
+ */
+export function candidatasDeAcuerdo(ave, aptas, casado, opciones = {}) {
+    const { acuerdos = [], entreTipos = false } = opciones;
+    const pares = casado.peleas ?? casado.pares;
+    const enAcuerdo = new Set(acuerdos.flatMap(x => [x.a, x.b]));
+    if (enAcuerdo.has(ave.id) || !casado.sinRival.includes(ave)) return [];
+    const actuales = new Set(pares.map(p => clavePelea(p.a, p.b)));
+    const lista = [];
+    for (const otra of aptas) {
+        if (otra === ave || enAcuerdo.has(otra.id) || !sePuedenCasarPorAcuerdo(ave, otra, { entreTipos })) continue;
+        const base = { ave: otra, diferencia: diferenciaOnzas(ave, otra), mismoTipo: otra.tipo === ave.tipo };
+        if (casado.sinRival.includes(otra)) {
+            lista.push({ ...base, directa: true, cambios: 0 });
+            continue;
+        }
+        const prueba = calcularCasado(aptas, { ...opciones, acuerdos: [...acuerdos, { a: ave.id, b: otra.id }] });
+        if (prueba.pares.length <= pares.length) continue;
+        const nuevas = new Set(prueba.pares.map(p => clavePelea(p.a, p.b)));
+        lista.push({ ...base, directa: false, cambios: [...actuales].filter(k => !nuevas.has(k)).length });
+    }
+    return lista.sort((x, y) => (y.directa - x.directa) || (y.mismoTipo - x.mismoTipo)
+        || x.diferencia - y.diferencia || x.cambios - y.cambios || x.ave.jaula - y.ave.jaula);
 }
 
 /** Clave estable de una pelea (no depende de qué ave va primero). */

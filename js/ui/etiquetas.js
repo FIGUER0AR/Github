@@ -24,17 +24,17 @@ export const MOTIVOS_SIN_RIVAL = {
 export const REGLAS = [
     {
         titulo: 'Peso parecido',
-        texto: 'Dos aves pueden pelear si su peso difiere hasta 1 onza (igual peso o 1 oz de diferencia).',
+        texto: 'Dos aves pueden pelear si su peso difiere hasta 1 onza. El casado busca primero las parejas de igual peso, como pide el Acuerdo, y después las de 1 oz.',
         origen: 'acuerdo',
     },
     {
         titulo: 'Concertación por acuerdo',
-        texto: 'Con más de 1 onza el representante debe aceptar. El panel permite cruzar hasta 2 onzas: el Acuerdo lista esa categoría pero no fija un tope, así que ese límite es de este panel.',
+        texto: 'Con más de 1 onza el representante debe aceptar. El panel permite cruzar hasta 2 onzas: el Acuerdo lista esa categoría pero no fija un tope, así que ese límite es de este panel. Si el rival elegido ya tiene pelea, el panel reacomoda la cartelera; solo acepta el cruce si suma peleas.',
         origen: 'acuerdo',
     },
     {
         titulo: 'Mismo tipo',
-        texto: 'Gallo con gallo y pollo con pollo.',
+        texto: 'Gallo con gallo y pollo con pollo. Por acuerdo se puede cruzar pollo con gallo solo si el evento lo activa (abajo).',
         origen: 'club',
     },
     {

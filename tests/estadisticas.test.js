@@ -230,7 +230,7 @@ test('CSV de aves y de cartelera: una fila por ave y por pelea', () => {
     const g = conEjemplo();
     const aves = csvAves(g.registros, g.casado).trim().split('\r\n');
     assert.equal(aves.length, g.registros.length + 1);
-    assert.match(aves[0], /Jaula,Cuerda,Frente,Ciudad,Color,Tipo,Libras,Onzas,Peso total \(oz\),Estado,Motivo,Pelea$/);
+    assert.match(aves[0], /Jaula,Cuerda,Frente,Ciudad,Color,Tipo,Placa,Anillo,Marca,Libras,Onzas,Peso total \(oz\),Estado,Motivo,Pelea$/);
 
     const cartelera = csvCartelera(g.casado).trim().split('\r\n');
     assert.equal(cartelera.length, g.casado.peleas.length + 1);

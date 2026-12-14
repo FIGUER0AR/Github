@@ -28,11 +28,11 @@ Cada una responde una pregunta:
 | Pantalla | Pregunta que responde |
 | --- | --- |
 | **Resumen** | ¿Cuántas peleas salen y quién queda sin rival? Indicadores, histograma por peso, cuerdas, mapa de jaulas, etapa del evento y últimos movimientos. |
-| **Inscripciones** | ¿Qué aves hay y qué falta registrar? Tabla con filtros y formulario con validación en vivo y vista previa del cruce. |
+| **Inscripciones** | ¿Qué aves hay y qué falta registrar? Tabla con filtros, formulario con validación en vivo y vista previa del cruce, e **Importar CSV** para inscribir muchas aves de una vez. |
 | **Emparejamientos** | ¿Con quién pelea cada ave y quién se queda sin rival? Cartelera con la diferencia de peso de cada pelea y la razón de cada ave sin rival. |
 | **Movimientos** | ¿Qué cambió, cuándo y con qué efecto sobre el casado? Registro por día con filtros. |
 | **Reportes** | ¿Qué se imprime y qué se lleva? La hoja de la pantalla es la que sale en papel; descargas CSV y copia JSON. |
-| **Ajustes** | Datos del evento, reglas vigentes y zona de reinicio. |
+| **Ajustes** | Datos del evento, reglas vigentes (con la opción pollo–gallo por acuerdo), importación de aves y zona de reinicio. |
 
 Atajos: `/` enfoca la búsqueda global; `Esc` cierra diálogos y menús.
 
@@ -52,17 +52,23 @@ gallísticos; en vigor desde el 3 de febrero de 2006; [texto](https://www.alcald
 en un evento)
 
 - Cada ave tiene cuerda, frente, ciudad, color, peso (libras + onzas, con onzas de 0 a 15), jaula y tipo (**Gallo** o **Pollo**).
+  **Placa**, **anillo** y **marca** son opcionales (hasta 20 caracteres): salen en la tabla, la búsqueda, los CSV y la hoja impresa.
   El Acuerdo solo habla de «gallos»: no menciona cuerdas, pollos ni un máximo de aves.
 - Las peleas se numeran **por peso**, de la más liviana a la más pesada (el Acuerdo no fija un orden por defecto).
-- Solo pelean aves del **mismo tipo** y de **cuerdas distintas**.
+- Solo pelean aves del **mismo tipo** y de **cuerdas distintas**. Por acuerdo se puede cruzar **pollo con gallo** solo si el
+  evento lo activa en Ajustes (apagado por defecto; al apagarlo se anulan esos cruces).
 - Máximo **4 aves por frente** de una misma cuerda.
-- La **jaula** es única por ave (60 por defecto).
+- La **jaula** es única por ave (60 por defecto; al importar aves se amplía hasta la jaula mayor del archivo).
 - El cruce **por acuerdo** de los representantes llega hasta **2 onzas**: el Acuerdo lista esa categoría pero no fija un tope.
 
 **Cómo casa el panel**
 
-1. Los cruces **por acuerdo** (hasta 2 oz) se fijan primero y solo se ofrecen entre aves que ya quedaron sin rival.
-2. El resto se casa con el **mayor número posible de peleas** a ±1 oz (emparejamiento máximo, algoritmo de Edmonds).
+1. Los cruces **por acuerdo** (hasta 2 oz) se fijan primero. Se ofrecen para un ave sin rival: el rival puede estar
+   también sin rival o ya tener pelea; en ese caso el panel **reacomoda** la cartelera y solo acepta el cruce si **suma
+   peleas** (el diálogo dice cuántas peleas cambian).
+2. El resto se casa con el **mayor número posible de peleas** a ±1 oz (emparejamiento máximo, algoritmo de Edmonds),
+   partiendo de las parejas de **igual peso**, como pide el num. 1.4. Esa preferencia orienta el resultado sin sacrificar
+   ninguna pelea.
 3. Cada ave sin rival muestra **por qué**: no hay otra de su tipo, solo quedan de su cuerda, ninguna está a ±1 oz, o su
    único rival posible ya quedó casado con otra ave. Indica la más cercana y a quién podría cruzarse por acuerdo.
 4. Orden de las peleas: **por peso** (la más liviana primero). El **boleo** (sorteo con semilla, mismo resultado en
@@ -75,7 +81,46 @@ en un evento)
   peso y descarta el sorteo.
 - Cada cambio queda en **Movimientos** con su efecto sobre las peleas y las aves sin rival.
 
-Mensajes de validación (se conservan tal cual):
+## Importar aves desde CSV
+
+Inscripciones → **Importar CSV** (o Ajustes → Datos). Una fila por ave; el encabezado nombra las columnas en cualquier
+orden y sin importar mayúsculas ni tildes:
+
+```
+Cuerda,Frente,Ciudad,Color,Peso,Jaula,Tipo,Placa,Anillo,Marca
+LOS ÁLAMOS,1,CÚCUTA,GIRO,3-10.0,16,GALLO,7310,16,
+```
+
+- Obligatorias: Cuerda, Frente, Ciudad, Color, Peso (o Libras y Onzas), Jaula y Tipo. Opcionales: Placa, Anillo, Marca,
+  Estado y Motivo. Se aceptan sinónimos (Criadero, Fr, Procedencia, Plumaje, Lb, Oz, Clase).
+- El peso se lee como `3-10`, `3-10.0` o `3 lb 10 oz`. Las décimas distintas de cero se rechazan: el panel trabaja con
+  onzas enteras.
+- Separador coma, punto y coma o tabulador; admite comillas, BOM y el apóstrofo que se antepone para evitar fórmulas.
+- **O entran todas o ninguna:** si alguna fila falla (dato inválido, jaula repetida, frente lleno), no se importa nada y
+  el panel lista cada fila con su motivo. El CSV de «Aves inscritas» que descarga el panel se puede volver a importar.
+
+## Prueba con un evento real (versión anónima)
+
+`tests/fixtures/cartelera-real-anonima.csv` es la transcripción de una cartelera impresa de un evento anterior del club:
+118 aves (67 gallos, 51 pollos), 35 cuerdas y 59 peleas. Los nombres se reemplazaron por «Cuerda 01…35» y se quitaron
+las placas; los datos reales no se publican.
+
+| | Cartelera real | Panel, automático | Panel con 2 acuerdos |
+| --- | ---: | ---: | ---: |
+| Peleas | 59 | 57 | **59** |
+| A igual peso | 26 | 48 | **46** |
+| A 1 oz / 2 oz | 32 / 1 | 9 / 0 | 12 / 1 |
+| Aves sin rival | 0 | 4 | 0 |
+
+- 57 de las 59 peleas reales cumplen las reglas automáticas. Las otras dos se cruzaron por acuerdo: un pollo a 2 oz (el
+  panel propone el **mismo rival** que eligió el club, reacomodando 5 peleas) y un **pollo con un gallo** (posible solo con
+  la opción del evento activada).
+- `tests/evento-real.test.js` comprueba estas cifras y `tests/e2e/panel.e2e.cjs` repite el flujo en el navegador:
+  importar, dos acuerdos, cerrar, boleo y hoja impresa.
+
+## Mensajes de validación
+
+Se conservan tal cual:
 
 - `Todos los campos son obligatorios y numéricos donde corresponde.`
 - `La jaula número N ya está asignada a otro gallo/pollo.`
@@ -108,10 +153,12 @@ js/services/Gallera.js        estado del evento, aves, acuerdos, guardado y copi
 js/services/Estadisticas.js   cifras de las pantallas (las mismas que usa el reporte)
 js/services/Movimientos.js    registro de cambios
 js/services/Exportar.js       CSV
+js/services/ImportarCSV.js    lectura de CSV de aves (funciones puras)
 js/services/Demo.js           datos inventados de ejemplo
 js/utils/                     emparejamiento máximo, sorteo con semilla, formato
 js/ui/                        router, barra lateral, componentes y las seis vistas
 tests/                        pruebas del dominio y E2E del panel
+tests/fixtures/               la cartelera real anónima
 ```
 
 El dominio (`js/models`, `js/services`, `js/utils`) no toca el DOM; la interfaz (`js/ui`) solo lo consume.
@@ -119,23 +166,26 @@ El dominio (`js/models`, `js/services`, `js/utils`) no toca el DOM; la interfaz 
 ## Pruebas
 
 ```
-npm test                                  # 47 pruebas del dominio (Node 18 o superior)
+npm test                                  # 64 pruebas del dominio (Node 18 o superior)
 NODE_PATH=$(npm root -g) node tests/e2e/panel.e2e.cjs
-                                          # 15 pruebas del panel en un navegador real
+                                          # 16 pruebas del panel en un navegador real
 ```
 
 La E2E levanta su propio servidor estático y usa Playwright instalado de forma global (no es dependencia del proyecto).
 Cubre las reglas con sus mensajes exactos, el casado en vivo, las fases, los acuerdos, la copia e importación, la impresión,
-el escape de HTML, el teclado, el movimiento reducido y el teléfono (390 px).
+el escape de HTML, el teclado, el movimiento reducido, el teléfono (390 px) y la cartelera real anónima.
 
 ## Pendientes por definir con el club
 
 - Formato del derby: peleas por cuerda, desempates, puntos.
 - Definición de *pollo* y de *gallo* (edad, peso) y si hay más categorías.
 - Si el orden va siempre por boleo o a veces por peso, y quién lo hace.
-- Quién casa y cómo se identifica cada ave (anillo, marca, foto).
-- ¿Priorizar el **igual peso** antes que ±1 oz, como ordena el num. 1.4? Hoy el panel maximiza el número de peleas sin
-  preferir las de igual peso.
+- Quién casa y qué significan la **placa**, el **anillo** y la **marca** (en la cartelera real solo los pollos llevan
+  marca, de 04 a 07, y el anillo coincide con la jaula). Si la marca indica edad, ¿debe limitar el casado?
+- **Cuerdas relacionadas** (comodines y la cuerda de la que salen): en la cartelera real nunca se cruzaron entre sí; el
+  panel todavía no lo impide. ¿Hace falta una regla de cuerdas aliadas?
+- ¿Se cruza **pollo con gallo** por acuerdo? (La cartelera real lo hizo una vez.)
+- ¿Se pesa alguna vez en **décimas de onza**? La hoja escribe 3-10.0.
 - Reglas del Acuerdo que el panel aún no modela: segundo pesaje (num. 1.2), aves con enfermedad visible (1.3), aves
   condicionadas (1.7) y gallos tuertos (1.4.4).
 - Documentos que acompañan a cada ave y a cada cuerda.

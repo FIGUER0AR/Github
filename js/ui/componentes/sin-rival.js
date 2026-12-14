@@ -44,12 +44,18 @@ export function dialogoAcuerdo({ g, avisos, slotDe }, d) {
     const error = h('div', { class: 'dialogo-error' });
     const nota = h('textarea', { rows: 2, maxlength: 200, placeholder: 'Quiénes lo acordaron, por ejemplo', 'aria-label': 'Constancia para el juez (opcional)' });
 
-    const opciones = candidatasAcuerdo.map(({ ave: otra, diferencia }, i) => h('label', { class: 'opcion', style: { '--c': `var(--cuerda-${slotDe(otra.cuerda)})` } },
-        h('input', { type: 'radio', name: 'rival', value: otra.id, checked: i === 0, onchange: () => { elegida = otra; } }),
+    const situacion = ({ ave: otra, directa = true, cambios = 0 }) => [
+        otra.tipo !== ave.tipo && otra.tipo,
+        directa ? 'También sin rival' : `Ya pelea · se reacomoda${cambios === 1 ? ' 1 pelea' : `n ${cambios} peleas`}`,
+    ].filter(Boolean).join(' · ');
+
+    const opciones = candidatasAcuerdo.map((c, i) => h('label', { class: 'opcion', style: { '--c': `var(--cuerda-${slotDe(c.ave.cuerda)})` } },
+        h('input', { type: 'radio', name: 'rival', value: c.ave.id, checked: i === 0, onchange: () => { elegida = c.ave; } }),
         h('span', { class: 'opcion-cuerpo' },
-            h('span', { class: 'opcion-titulo' }, punto(slotDe(otra.cuerda)), otra.cuerda),
-            h('span', { class: 'opcion-detalle' }, `${formatearPeso(otra.pesoTotalOnzas)} · Jaula ${otra.jaula} · Frente ${otra.frente}`)),
-        h('span', { class: 'opcion-dif' }, formatearDiferencia(diferencia))));
+            h('span', { class: 'opcion-titulo' }, punto(slotDe(c.ave.cuerda)), c.ave.cuerda),
+            h('span', { class: 'opcion-detalle' }, `${formatearPeso(c.ave.pesoTotalOnzas)} · Jaula ${c.ave.jaula} · Frente ${c.ave.frente}`),
+            h('span', { class: 'opcion-detalle' }, situacion(c))),
+        h('span', { class: 'opcion-dif' }, formatearDiferencia(c.diferencia))));
     elegida = candidatasAcuerdo[0]?.ave ?? null;
 
     const cuerpo = [
@@ -61,7 +67,7 @@ export function dialogoAcuerdo({ g, avisos, slotDe }, d) {
 
     return abrirDialogo({
         titulo: 'Cruzar por acuerdo',
-        descripcion: `Hasta ${d.limiteAcuerdo} oz de diferencia, si los representantes de ambas cuerdas lo aceptan. El acuerdo se informa al juez para su constancia.`,
+        descripcion: `Hasta ${d.limiteAcuerdo} oz de diferencia, si los representantes de ambas cuerdas lo aceptan. Si el rival ya tiene pelea, el panel reacomoda la cartelera sin perder ninguna. El acuerdo se informa al juez para su constancia.`,
         cuerpo,
         acciones: [
             { etiqueta: 'Cancelar', valor: false },
@@ -71,8 +77,10 @@ export function dialogoAcuerdo({ g, avisos, slotDe }, d) {
                 alHacer: (cerrar) => {
                     error.replaceChildren();
                     try {
+                        const antes = g.casado.peleas.length;
                         g.acordarCruce(ave.id, elegida.id, nota.value);
-                        avisos.ok(`Cruce por acuerdo: ${ave.cuerda} con ${elegida.cuerda}.`, {
+                        const suma = g.casado.peleas.length - antes;
+                        avisos.ok(`Cruce por acuerdo: ${ave.cuerda} con ${elegida.cuerda}.${suma > 0 ? ` La cartelera suma ${suma === 1 ? 'una pelea' : `${suma} peleas`}.` : ''}`, {
                             accion: { etiqueta: 'Anular', alHacer: () => g.anularAcuerdo(ave.id, elegida.id) },
                         });
                         cerrar(true);

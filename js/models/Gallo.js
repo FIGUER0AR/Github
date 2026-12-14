@@ -21,6 +21,21 @@ function validarEntero(sujeto, valor, min, max = Infinity, campo = null) {
     return valor;
 }
 
+// Identificación opcional del ave, tal como la trae la planilla del club: placa, anillo y marca
+// (la marca la llevan los pollos). Se guardan como texto para no perder ceros a la izquierda.
+export const CAMPOS_IDENTIFICACION = ['placa', 'anillo', 'marca'];
+const MAX_IDENTIFICACION = 20;
+const NOMBRES_IDENTIFICACION = { placa: 'La placa', anillo: 'El anillo', marca: 'La marca' };
+
+function validarOpcional(valor, campo) {
+    if (valor == null) return '';
+    const limpio = String(valor).trim().replace(/\s+/g, ' ');
+    if (limpio.length > MAX_IDENTIFICACION) {
+        throw new ErrorDeCampo(`${NOMBRES_IDENTIFICACION[campo]} admite hasta ${MAX_IDENTIFICACION} caracteres.`, campo);
+    }
+    return limpio;
+}
+
 let contadorIds = 0;
 function nuevoId() {
     contadorIds += 1;
@@ -30,6 +45,7 @@ function nuevoId() {
 export class Gallo {
     constructor({
         cuerda, frente, ciudad, color, libras, onzas, jaula, tipo,
+        placa = '', anillo = '', marca = '',
         id, estado = 'apta', motivo = '', creadoEn,
     }) {
         this.cuerda = validarTexto('La cuerda es obligatoria.', cuerda, 'cuerda');
@@ -46,6 +62,9 @@ export class Gallo {
             throw new ErrorDeCampo(`El tipo debe ser ${TIPOS.join(' o ')}.`, 'tipo');
         }
         this.tipo = tipo;
+        this.placa = validarOpcional(placa, 'placa');
+        this.anillo = validarOpcional(anillo, 'anillo');
+        this.marca = validarOpcional(marca, 'marca');
         if (!ESTADOS.includes(estado)) {
             throw new ErrorDeCampo('El estado debe ser apta o noApta.', 'estado');
         }
@@ -67,8 +86,8 @@ export class Gallo {
 
     /** Datos de inscripción (lo que el formulario captura). */
     datos() {
-        const { cuerda, frente, ciudad, color, libras, onzas, jaula, tipo } = this;
-        return { cuerda, frente, ciudad, color, libras, onzas, jaula, tipo };
+        const { cuerda, frente, ciudad, color, libras, onzas, jaula, tipo, placa, anillo, marca } = this;
+        return { cuerda, frente, ciudad, color, libras, onzas, jaula, tipo, placa, anillo, marca };
     }
 
     /** Cambia datos de inscripción validándolos todos antes de tocar el ave (o cambia todo o nada). */
@@ -81,6 +100,7 @@ export class Gallo {
             cuerda: candidato.cuerda, frente: candidato.frente, ciudad: candidato.ciudad,
             color: candidato.color, pesoTotalOnzas: candidato.pesoTotalOnzas, jaula: candidato.jaula,
             tipo: candidato.tipo, claveCuerda: candidato.claveCuerda,
+            placa: candidato.placa, anillo: candidato.anillo, marca: candidato.marca,
         });
         return this;
     }

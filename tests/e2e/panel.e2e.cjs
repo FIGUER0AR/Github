@@ -97,7 +97,8 @@ const carteleraEnPantalla = (p) => p.evaluate(() => [...document.querySelectorAl
 }));
 /** La misma cartelera como queda en la hoja del reporte. */
 const carteleraEnHoja = (p) => p.evaluate(() => [...document.querySelectorAll('.hoja-tabla')[0].querySelectorAll('tbody tr')].map((tr) => {
-    const c = [...tr.children].map((td) => td.textContent.trim());
+    // la celda de la cuerda puede llevar debajo la placa o la marca: se toma solo el nombre
+    const c = [...tr.children].map((td) => td.firstChild.textContent.trim());
     return { orden: c[0], a: { cuerda: c[2], peso: c[5], sitio: `Frente ${c[3]} · Jaula ${c[4]}` }, b: { cuerda: c[6], peso: c[9], sitio: `Frente ${c[7]} · Jaula ${c[8]}` } };
 }));
 
@@ -437,6 +438,88 @@ const carteleraEnHoja = (p) => p.evaluate(() => [...document.querySelectorAll('.
         const duracion = await p.locator('.vista').evaluate((e) => parseFloat(getComputedStyle(e).animationDuration));
         assert.ok(duracion < 0.001, `duración de animación ${duracion}s`);
     }, { reducedMotion: 'reduce' });
+
+    await prueba('cartelera real anónima: importar 118 aves, dos acuerdos y 59 peleas como el evento', async (p) => {
+        const fuente = path.join(RAIZ, 'tests', 'fixtures', 'cartelera-real-anonima.csv');
+        const elegirCSV = async (archivo) => {
+            const [selector] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Importar CSV' }).click()]);
+            await selector.setFiles(archivo);
+        };
+        await ir(p, 'inscripciones');
+
+        // 1) Un archivo con errores no importa nada y dice qué fila corregir
+        const lineas = fs.readFileSync(fuente, 'utf8').trim().split(/\r?\n/);
+        const columna = (linea, i, valor) => linea.split(',').map((c, j) => (j === i ? valor : c)).join(',');
+        const malas = [...lineas];
+        malas[3] = columna(malas[3], 5, '3-10.5');                    // fila 4: décimas de onza
+        malas[5] = columna(malas[5], 6, lineas[1].split(',')[6]);    // fila 6: la jaula de la fila 2
+        const archivoMalo = path.join(tmp, 'aves-con-errores.csv');
+        fs.writeFileSync(archivoMalo, malas.join('\n'));
+        await elegirCSV(archivoMalo);
+        await contiene(dialogo(p), 'No se importó ninguna ave');
+        assert.ok(await dialogo(p).locator('.errores-importacion li').count() >= 2);
+        await contiene(dialogo(p).locator('.errores-importacion'), 'Fila 4');
+        await contiene(dialogo(p).locator('.errores-importacion'), 'décimas de onza');
+        await dialogo(p).getByRole('button', { name: 'Entendido' }).click();
+        assert.equal(await p.locator('.tabla-aves .fila').count(), 0, 'no entró ninguna ave');
+
+        // 2) El archivo bueno entra completo
+        await elegirCSV(fuente);
+        await contiene(aviso(p), '118 aves importadas (35 cuerdas nuevas). La cartelera pasa de 0 a 57 peleas.');
+        await ir(p, 'resumen');
+        await hasta(async () => (await texto(p.locator('.kpi-lider .kpi-numero'))) === '57', 'peleas 57');
+        await hasta(async () => (await texto(p.locator('.kpi:nth-child(2) .kpi-numero'))) === '118', 'aves 118');
+        await hasta(async () => (await texto(p.locator('.kpi[data-estado="aviso"] .kpi-numero'))) === '4', 'sin rival 4');
+
+        // 3) Acuerdo con reacomodo: el pollo de 2 lb 14 oz se cruza a 2 oz con un ave que ya peleaba
+        await ir(p, 'emparejamientos');
+        await cuenta(p.locator('.pelea'), 57);
+        await cuenta(p.locator('.sr'), 4);
+        const tarjeta = (cuerda) => p.locator('.sr').filter({ has: p.locator('.sr-nombre', { hasText: new RegExp(`^${cuerda}$`) }) });
+        await tarjeta('Cuerda 18').getByRole('button', { name: /Cruzar por acuerdo/ }).click();
+        await contiene(dialogo(p), 'Ya pelea · se reacomodan 5 peleas');
+        await dialogo(p).locator('textarea').fill('Concertado por los representantes');
+        await dialogo(p).getByRole('button', { name: 'Cruzar por acuerdo' }).click();
+        await contiene(aviso(p), 'La cartelera suma una pelea');
+        await cuenta(p.locator('.pelea'), 58);
+        await cuenta(p.locator('.sr'), 2);
+        assert.equal(await p.locator('.sr').getByRole('button', { name: /Cruzar por acuerdo/ }).count(), 0, 'pollo y gallo no se cruzan por defecto');
+
+        // 4) Pollo con gallo, solo si el evento lo activa
+        await ir(p, 'ajustes');
+        await p.getByRole('switch', { name: /Cruzar pollo con gallo por acuerdo/ }).check();
+        await contiene(aviso(p), 'Se permite cruzar pollo con gallo por acuerdo.');
+        await ir(p, 'emparejamientos');
+        await tarjeta('Cuerda 26').getByRole('button', { name: /Cruzar por acuerdo/ }).click();
+        await contiene(dialogo(p), 'Pollo · También sin rival');
+        await dialogo(p).getByRole('button', { name: 'Cruzar por acuerdo' }).click();
+        await cuenta(p.locator('.pelea'), 59);
+        await cuenta(p.locator('.sr'), 0);
+        assert.equal(await p.locator('.pelea-tipo', { hasText: '/' }).count(), 1, 'una pelea pollo / gallo');
+        assert.equal(await p.locator('.pelea .pastilla', { hasText: 'Acuerdo' }).count(), 2);
+
+        // 5) Cierre, boleo y la hoja impresa
+        await p.getByRole('button', { name: 'Cerrar inscripción y casar' }).click();
+        await contiene(dialogo(p), '59 peleas casadas');
+        await dialogo(p).getByRole('button', { name: 'Cerrar y casar' }).click();
+        await contiene(p.locator('.banner'), 'Cartelera oficial');
+        await p.getByRole('button', { name: 'Boleo' }).click();
+        await contiene(p.locator('.panel-meta').first(), 'turnos por boleo');
+        const enPantalla = await carteleraEnPantalla(p);
+        await ir(p, 'reportes');
+        const enHoja = await carteleraEnHoja(p);
+        assert.equal(enHoja.length, 59);
+        assert.deepEqual(enHoja.map((x) => [x.orden, x.a.cuerda, x.b.cuerda]), enPantalla.map((x) => [x.orden, x.a.cuerda, x.b.cuerda]));
+        await contiene(p.locator('.hoja-datos'), 'también pollo con gallo');
+        assert.equal(await p.locator('.hoja-tabla').first().locator('td', { hasText: /^(Pollo \/ Gallo|Gallo \/ Pollo)$/ }).count(), 1);
+        assert.equal(await p.locator('.hoja-tabla').first().locator('td', { hasText: '(acuerdo)' }).count(), 2);
+        assert.equal(await p.locator('.hoja-subtitulo', { hasText: 'Aves sin rival' }).count(), 0);
+
+        // 6) El historial deja constancia de la importación
+        await ir(p, 'movimientos');
+        await contiene(p.locator('.vista-movimientos'), 'Aves importadas');
+        await contiene(p.locator('.vista-movimientos'), '118 aves de 35 cuerdas desde cartelera-real-anonima.csv');
+    });
 
     await prueba('teléfono (390 px): sin desbordes, menú lateral y formulario en diálogo', async (p) => {
         await cargarEjemplo(p);

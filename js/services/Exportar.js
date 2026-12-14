@@ -28,6 +28,9 @@ export function csvAves(registros, casado) {
         { titulo: 'Ciudad', valor: g => g.ciudad },
         { titulo: 'Color', valor: g => g.color },
         { titulo: 'Tipo', valor: g => g.tipo },
+        { titulo: 'Placa', valor: g => g.placa },
+        { titulo: 'Anillo', valor: g => g.anillo },
+        { titulo: 'Marca', valor: g => g.marca },
         { titulo: 'Libras', valor: g => g.libras },
         { titulo: 'Onzas', valor: g => g.onzas },
         { titulo: 'Peso total (oz)', valor: g => g.pesoTotalOnzas },
@@ -41,15 +44,17 @@ export function csvAves(registros, casado) {
 export function csvCartelera(casado) {
     const columnas = [
         { titulo: 'Pelea', valor: p => p.orden },
-        { titulo: 'Tipo', valor: p => p.a.tipo },
+        { titulo: 'Tipo', valor: p => (p.a.tipo === p.b.tipo ? p.a.tipo : `${p.a.tipo} / ${p.b.tipo}`) },
         { titulo: 'Cuerda 1', valor: p => p.a.cuerda },
         { titulo: 'Frente 1', valor: p => p.a.frente },
         { titulo: 'Jaula 1', valor: p => p.a.jaula },
         { titulo: 'Peso 1', valor: p => formatearPeso(p.a.pesoTotalOnzas) },
+        { titulo: 'Placa 1', valor: p => p.a.placa },
         { titulo: 'Cuerda 2', valor: p => p.b.cuerda },
         { titulo: 'Frente 2', valor: p => p.b.frente },
         { titulo: 'Jaula 2', valor: p => p.b.jaula },
         { titulo: 'Peso 2', valor: p => formatearPeso(p.b.pesoTotalOnzas) },
+        { titulo: 'Placa 2', valor: p => p.b.placa },
         { titulo: 'Diferencia (oz)', valor: p => p.diferencia },
         { titulo: 'Por acuerdo', valor: p => (p.porAcuerdo ? 'Sí' : 'No') },
     ];

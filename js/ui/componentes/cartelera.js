@@ -24,7 +24,7 @@ export function crearCartelera({ slotDe, alAnular = null }) {
     function medidor(p) {
         const texto = p.porAcuerdo ? `${formatearDiferencia(p.diferencia)}, por acuerdo` : formatearDiferencia(p.diferencia);
         return h('div', { class: 'pelea-centro' },
-            h('span', { class: 'pelea-tipo' }, p.a.tipo),
+            h('span', { class: 'pelea-tipo' }, p.a.tipo === p.b.tipo ? p.a.tipo : `${p.a.tipo} / ${p.b.tipo}`),
             h('span', { class: `medidor n${Math.min(2, p.diferencia)}${p.porAcuerdo ? ' acuerdo' : ''}`, role: 'img', 'aria-label': `Diferencia de peso: ${texto}` }, h('i'), h('i'), h('i')),
             h('span', { class: 'pelea-dif' }, formatearDiferencia(p.diferencia)));
     }

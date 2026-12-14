@@ -136,9 +136,13 @@ export function distribucionDiferencias(peleas) {
     return d;
 }
 
-/** Cada ave sin rival con su explicación, y el total por motivo. */
-export function analizarSinRival(casado, aptas) {
-    const detalle = casado.sinRival.map(ave => ({ ave, ...explicarSinRival(ave, aptas, casado.sinRival) }));
+/**
+ * Cada ave sin rival con su explicación, y el total por motivo. Con `opciones` (las del casado)
+ * también busca cruces por acuerdo que reacomodan la cartelera; sin ellas, solo entre aves sin rival.
+ */
+export function analizarSinRival(casado, aptas, opciones = null) {
+    const extra = opciones ? { casado, opciones } : {};
+    const detalle = casado.sinRival.map(ave => ({ ave, ...explicarSinRival(ave, aptas, casado.sinRival, extra) }));
     const porCodigo = { unica: 0, 'misma-cuerda': 0, peso: 0, impar: 0 };
     for (const d of detalle) porCodigo[d.codigo] += 1;
     return { detalle, porCodigo };
