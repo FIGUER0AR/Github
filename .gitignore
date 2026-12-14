@@ -7,5 +7,3 @@
 /.taste-skill/inspect/
 /node_modules/
 
-# Datos reales de eventos: no se publican en el repositorio
-/datos-privados/

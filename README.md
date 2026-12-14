@@ -99,11 +99,22 @@ LOS ÁLAMOS,1,CÚCUTA,GIRO,3-10.0,16,GALLO,7310,16,
 - **O entran todas o ninguna:** si alguna fila falla (dato inválido, jaula repetida, frente lleno), no se importa nada y
   el panel lista cada fila con su motivo. El CSV de «Aves inscritas» que descarga el panel se puede volver a importar.
 
-## Prueba con un evento real (versión anónima)
+## Prueba con un evento real
 
-`tests/fixtures/cartelera-real-anonima.csv` es la transcripción de una cartelera impresa de un evento anterior del club:
-118 aves (67 gallos, 51 pollos), 35 cuerdas y 59 peleas. Los nombres se reemplazaron por «Cuerda 01…35» y se quitaron
-las placas; los datos reales no se publican.
+Se transcribió la cartelera impresa de un evento anterior del club (Día 2, 1 de marzo de 2025): 118 aves (67 gallos,
+51 pollos), 35 cuerdas y 59 peleas. Todo está en [`datos/evento-real-2025-03-01/`](datos/evento-real-2025-03-01/):
+
+- [`informe-prueba-real.md`](datos/evento-real-2025-03-01/informe-prueba-real.md): comparación con la cartelera real
+  y preguntas para el club.
+- [`cartelera-3f-2025-03-01-dia2.csv`](datos/evento-real-2025-03-01/cartelera-3f-2025-03-01-dia2.csv): la
+  transcripción, lista para **Importar CSV**.
+- [`copia-panel-3f-dia2-real.json`](datos/evento-real-2025-03-01/copia-panel-3f-dia2-real.json): el evento ya casado,
+  para **Importar copia**.
+- [`cartelera-dia2-panel.pdf`](datos/evento-real-2025-03-01/cartelera-dia2-panel.pdf) y
+  [`capturas/`](datos/evento-real-2025-03-01/capturas/): la cartelera que imprime el panel y cada pantalla.
+
+Las pruebas automáticas usan una versión anónima (`tests/fixtures/cartelera-real-anonima.csv`, con «Cuerda 01…35» y
+sin placas), para no depender de los nombres.
 
 | | Cartelera real | Panel, automático | Panel con 2 acuerdos |
 | --- | ---: | ---: | ---: |
@@ -159,6 +170,7 @@ js/utils/                     emparejamiento máximo, sorteo con semilla, format
 js/ui/                        router, barra lateral, componentes y las seis vistas
 tests/                        pruebas del dominio y E2E del panel
 tests/fixtures/               la cartelera real anónima
+datos/evento-real-2025-03-01/ la cartelera real: CSV, informe, PDF, copia JSON y capturas
 ```
 
 El dominio (`js/models`, `js/services`, `js/utils`) no toca el DOM; la interfaz (`js/ui`) solo lo consume.
